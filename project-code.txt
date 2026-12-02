@@ -1,0 +1,3372 @@
+==> sm1goal-backend/src/middleware/errorHandler.ts <==
+import { Request, Response, NextFunction } from 'express';
+import { Prisma } from '@prisma/client';
+import { ZodError } from 'zod';
+import { JsonWebTokenError, TokenExpiredError } from 'jsonwebtoken';
+
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function errorHandler(
+  err: unknown,
+  _req: Request,
+  res: Response,
+  _next: NextFunction
+): void {
+  console.error('[API Error]', err);
+
+  if (err instanceof HttpError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+
+  if (err instanceof ZodError) {
+    const message = err.issues
+      .map((issue) => (issue.path.length > 0 ? `${issue.path.join('.')}: ${issue.message}` : issue.message))
+      .join('; ');
+    res.status(400).json({ error: message || 'Ошибка валидации данных' });
+    return;
+  }
+
+  if (err instanceof TokenExpiredError) {
+    res.status(401).json({ error: 'Срок действия токена истёк' });
+    return;
+  }
+
+  if (err instanceof JsonWebTokenError) {
+    res.status(401).json({ error: 'Недействительный токен авторизации' });
+    return;
+  }
+
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2025') {
+      res.status(404).json({ error: 'Запись не найдена' });
+      return;
+    }
+    if (err.code === 'P2002') {
+      res.status(409).json({ error: 'Запись с такими данными уже существует' });
+      return;
+    }
+    if (err.code === 'P2003') {
+      res.status(400).json({ error: 'Некорректная ссылка на связанную запись' });
+      return;
+    }
+  }
+
+  res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+}
+
+==> sm1goal-backend/src/middleware/auth.ts <==
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+
+declare global {
+  namespace Express {
+    interface Request {
+      userId?: string;
+    }
+  }
+}
+
+export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Требуется авторизация' });
+    return;
+  }
+
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    res.status(401).json({ error: 'Требуется авторизация' });
+    return;
+  }
+
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    next(new Error('JWT_SECRET is not configured'));
+    return;
+  }
+
+  try {
+    const decoded = jwt.verify(token, secret) as { userId?: string };
+    if (!decoded.userId) {
+      res.status(401).json({ error: 'Недействительный токен' });
+      return;
+    }
+    req.userId = decoded.userId;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+==> sm1goal-backend/src/lib/prisma.ts <==
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+export default prisma;
+
+==> sm1goal-backend/src/index.ts <==
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import authRouter from './routes/auth';
+import usersRouter from './routes/users';
+import workoutsRouter from './routes/workouts';
+import mealsRouter from './routes/meals';
+import productsRouter from './routes/products';
+import { errorHandler } from './middleware/errorHandler';
+
+dotenv.config();
+const app = express();
+
+app.use(
+  cors({
+    origin: ['http://localhost:5173', 'http://localhost:4173'],
+  })
+);
+app.use(express.json());
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.use('/api/auth', authRouter);
+app.use('/api/users', usersRouter);
+app.use('/api/workouts', workoutsRouter);
+app.use('/api/meals', mealsRouter);
+app.use('/api/products', productsRouter);
+
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 3001;
+app.listen(PORT, () => {
+  console.log(`Sm1Goal Backend running on http://localhost:${PORT}`);
+});
+
+==> sm1goal-backend/src/patterns.ts <==
+// ==========================================
+// ПАТТЕРН STRATEGY: расчёт нормы калорий (BMR + цель)
+// ==========================================
+export interface UserMetrics {
+  weightKg: number;
+  heightCm: number;
+  age: number;
+  gender: string;
+}
+
+export interface CalorieStrategy {
+  calculateDailyTarget(metrics: UserMetrics): number;
+}
+
+/**
+ * Базовый обмен веществ по формуле Mifflin-St Jeor.
+ */
+export function calculateBMR(m: UserMetrics): number {
+  return 10 * m.weightKg + 6.25 * m.heightCm - 5 * m.age + (m.gender === 'FEMALE' ? -161 : 5);
+}
+
+export class LoseWeightStrategy implements CalorieStrategy {
+  calculateDailyTarget(m: UserMetrics): number {
+    return Math.round(calculateBMR(m) * 1.4 - 400); // Дефицит ~400 ккал
+  }
+}
+
+export class MaintainWeightStrategy implements CalorieStrategy {
+  calculateDailyTarget(m: UserMetrics): number {
+    return Math.round(calculateBMR(m) * 1.4);
+  }
+}
+
+export class GainMuscleStrategy implements CalorieStrategy {
+  calculateDailyTarget(m: UserMetrics): number {
+    return Math.round(calculateBMR(m) * 1.4 + 350); // Профицит ~350 ккал
+  }
+}
+
+export class CalorieCalculatorContext {
+  private strategy: CalorieStrategy;
+
+  constructor(goal: string | null) {
+    if (goal === 'LOSE_WEIGHT') this.strategy = new LoseWeightStrategy();
+    else if (goal === 'GAIN_MUSCLE') this.strategy = new GainMuscleStrategy();
+    else this.strategy = new MaintainWeightStrategy();
+  }
+
+  execute(metrics: UserMetrics): number {
+    return this.strategy.calculateDailyTarget(metrics);
+  }
+}
+
+// ==========================================
+// ПАТТЕРН ADAPTER: унификация данных из Strava / Hevy
+// ==========================================
+export interface UnifiedWorkoutData {
+  title: string;
+  type: 'STRENGTH' | 'RUNNING' | 'CARDIO';
+  duration_minutes: number;
+  calories_burned: number;
+  distance_km?: number;
+  source: 'STRAVA' | 'HEVY';
+}
+
+export interface WorkoutProviderAdapter {
+  adapt(rawExternalData: Record<string, unknown>): UnifiedWorkoutData;
+}
+
+// Адаптер для формата API Strava (время в секундах, дистанция в метрах)
+export class StravaAdapter implements WorkoutProviderAdapter {
+  adapt(raw: {
+    name?: string;
+    elapsed_time?: number;
+    distance?: number;
+    kilojoules?: number;
+  }): UnifiedWorkoutData {
+    const elapsedTime = Number(raw.elapsed_time) || 1800;
+    const distance = Number(raw.distance) || 0;
+    const kilojoules = raw.kilojoules !== undefined ? Number(raw.kilojoules) : undefined;
+
+    return {
+      title: raw.name || 'Strava Run',
+      type: 'RUNNING',
+      duration_minutes: Math.max(1, Math.round(elapsedTime / 60)),
+      calories_burned:
+        kilojoules !== undefined && Number.isFinite(kilojoules)
+          ? Math.round(kilojoules * 0.239)
+          : Math.round((elapsedTime / 60) * 10),
+      distance_km: Number((distance / 1000).toFixed(2)),
+      source: 'STRAVA',
+    };
+  }
+}
+
+// Адаптер для формата API Hevy (силовые тренировки)
+export class HevyAdapter implements WorkoutProviderAdapter {
+  adapt(raw: {
+    title?: string;
+    duration_sec?: number;
+    estimated_kcal?: number;
+  }): UnifiedWorkoutData {
+    const durationSec = Number(raw.duration_sec) || 3600;
+    const estimatedKcal = Number(raw.estimated_kcal);
+
+    return {
+      title: raw.title || 'Hevy Strength Session',
+      type: 'STRENGTH',
+      duration_minutes: Math.max(1, Math.round(durationSec / 60)),
+      calories_burned: Number.isFinite(estimatedKcal) && estimatedKcal > 0 ? Math.round(estimatedKcal) : 300,
+      source: 'HEVY',
+    };
+  }
+}
+
+==> sm1goal-backend/src/routes/meals.ts <==
+import { Router } from 'express';
+import prisma from '../lib/prisma';
+import { authMiddleware } from '../middleware/auth';
+import { HttpError } from '../middleware/errorHandler';
+import { createMealSchema } from '../validation/schemas';
+
+const router = Router();
+router.use(authMiddleware);
+
+router.get('/', async (req, res, next) => {
+  try {
+    const meals = await prisma.meals.findMany({
+      where: { user_id: req.userId! },
+      include: { food_products: true },
+      orderBy: { consumed_at: 'desc' },
+    });
+    res.json(meals);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const data = createMealSchema.parse(req.body);
+
+    const product = await prisma.food_products.findUnique({
+      where: { id: data.product_id },
+    });
+    if (!product) {
+      throw new HttpError(404, 'Продукт не найден');
+    }
+
+    const meal = await prisma.meals.create({
+      data: {
+        user_id: req.userId!,
+        product_id: data.product_id,
+        grams: data.grams,
+        meal_type: data.meal_type,
+      },
+      include: { food_products: true },
+    });
+
+    res.status(201).json(meal);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.meals.findUnique({ where: { id } });
+    if (!existing) {
+      throw new HttpError(404, 'Запись о приёме пищи не найдена');
+    }
+    if (existing.user_id !== req.userId!) {
+      throw new HttpError(403, 'Нет прав для удаления этой записи');
+    }
+
+    await prisma.meals.delete({ where: { id } });
+    res.json({ message: 'Приём пищи удалён' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;
+
+==> sm1goal-backend/src/routes/workouts.ts <==
+import { Router } from 'express';
+import prisma from '../lib/prisma';
+import { authMiddleware } from '../middleware/auth';
+import { HttpError } from '../middleware/errorHandler';
+import { createWorkoutSchema, syncWorkoutSchema, updateWorkoutSchema } from '../validation/schemas';
+import { HevyAdapter, StravaAdapter } from '../patterns';
+
+const router = Router();
+router.use(authMiddleware);
+
+router.get('/', async (req, res, next) => {
+  try {
+    const workouts = await prisma.workouts.findMany({
+      where: { user_id: req.userId! },
+      include: { workout_exercises: true },
+      orderBy: { workout_date: 'desc' },
+    });
+    res.json(workouts);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const data = createWorkoutSchema.parse(req.body);
+    const { exercises, workout_date, ...workoutFields } = data;
+
+    const workout = await prisma.workouts.create({
+      data: {
+        user_id: req.userId!,
+        ...workoutFields,
+        workout_date: workout_date ? new Date(workout_date) : new Date(),
+        ...(exercises && exercises.length > 0
+          ? {
+              workout_exercises: {
+                create: exercises,
+              },
+            }
+          : {}),
+      },
+      include: { workout_exercises: true },
+    });
+
+    res.status(201).json(workout);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/:id', async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.workouts.findUnique({ where: { id } });
+    if (!existing) {
+      throw new HttpError(404, 'Тренировка не найдена');
+    }
+    if (existing.user_id !== req.userId!) {
+      throw new HttpError(403, 'Нет прав для редактирования этой тренировки');
+    }
+
+    const data = updateWorkoutSchema.parse(req.body);
+    const { exercises: _exercises, workout_date, ...workoutFields } = data;
+
+    const updated = await prisma.workouts.update({
+      where: { id },
+      data: {
+        ...workoutFields,
+        ...(workout_date ? { workout_date: new Date(workout_date) } : {}),
+      },
+      include: { workout_exercises: true },
+    });
+
+    res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.workouts.findUnique({ where: { id } });
+    if (!existing) {
+      throw new HttpError(404, 'Тренировка не найдена');
+    }
+    if (existing.user_id !== req.userId!) {
+      throw new HttpError(403, 'Нет прав для удаления этой тренировки');
+    }
+
+    await prisma.workouts.delete({ where: { id } });
+    res.json({ message: 'Тренировка удалена' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/sync', async (req, res, next) => {
+  try {
+    const { provider, payload } = syncWorkoutSchema.parse(req.body);
+    const adapter = provider === 'STRAVA' ? new StravaAdapter() : new HevyAdapter();
+    const normalized = adapter.adapt(payload);
+
+    const workout = await prisma.workouts.create({
+      data: {
+        user_id: req.userId!,
+        ...normalized,
+      },
+      include: { workout_exercises: true },
+    });
+
+    res.status(201).json({ message: `Синхронизировано через ${provider} Adapter`, workout });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;
+
+==> sm1goal-backend/src/routes/products.ts <==
+import { Router } from 'express';
+import prisma from '../lib/prisma';
+import { authMiddleware } from '../middleware/auth';
+import { createProductSchema } from '../validation/schemas';
+
+const router = Router();
+
+router.get('/', async (req, res, next) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const products = await prisma.food_products.findMany({
+      where: q ? { name: { contains: q, mode: 'insensitive' } } : undefined,
+      orderBy: { name: 'asc' },
+    });
+    res.json(products);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/', authMiddleware, async (req, res, next) => {
+  try {
+    const data = createProductSchema.parse(req.body);
+    const product = await prisma.food_products.create({
+      data,
+    });
+    res.status(201).json(product);
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;
+
+==> sm1goal-backend/src/routes/users.ts <==
+import { Router } from 'express';
+import prisma from '../lib/prisma';
+import { authMiddleware } from '../middleware/auth';
+import { HttpError } from '../middleware/errorHandler';
+import { updateProfileSchema } from '../validation/schemas';
+import { CalorieCalculatorContext } from '../patterns';
+
+const router = Router();
+router.use(authMiddleware);
+
+router.get('/me', async (req, res, next) => {
+  try {
+    const user = await prisma.users.findUnique({
+      where: { id: req.userId! },
+      include: {
+        workouts: {
+          include: { workout_exercises: true },
+          orderBy: { workout_date: 'desc' },
+        },
+        meals: {
+          include: { food_products: true },
+          orderBy: { consumed_at: 'desc' },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new HttpError(404, 'Пользователь не найден');
+    }
+
+    const { password_hash: _, ...userWithoutPassword } = user;
+    res.json(userWithoutPassword);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/me', async (req, res, next) => {
+  try {
+    const data = updateProfileSchema.parse(req.body);
+
+    const updated = await prisma.users.update({
+      where: { id: req.userId! },
+      data: {
+        ...data,
+        updated_at: new Date(),
+      },
+    });
+
+    const { password_hash: _, ...userWithoutPassword } = updated;
+    res.json(userWithoutPassword);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/me', async (req, res, next) => {
+  try {
+    await prisma.users.delete({
+      where: { id: req.userId! },
+    });
+    res.json({ message: 'Аккаунт и все связанные данные удалены' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/me/recalculate-target', async (req, res, next) => {
+  try {
+    const user = await prisma.users.findUnique({ where: { id: req.userId! } });
+    if (!user) {
+      throw new HttpError(404, 'Пользователь не найден');
+    }
+
+    const calculator = new CalorieCalculatorContext(user.goal);
+    const newTarget = calculator.execute({
+      weightKg: Number(user.weight_kg || 75),
+      heightCm: user.height_cm || 175,
+      age: user.age || 25,
+      gender: user.gender || 'MALE',
+    });
+
+    const updated = await prisma.users.update({
+      where: { id: user.id },
+      data: {
+        daily_calorie_target: newTarget,
+        updated_at: new Date(),
+      },
+    });
+
+    const { password_hash: _, ...userWithoutPassword } = updated;
+    res.json({ message: 'Норма калорий обновлена через Strategy', user: userWithoutPassword });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;
+
+==> sm1goal-backend/src/routes/auth.ts <==
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import prisma from '../lib/prisma';
+import { loginSchema, registerSchema } from '../validation/schemas';
+import { HttpError } from '../middleware/errorHandler';
+
+const router = Router();
+
+function signToken(userId: string): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET is not configured');
+  }
+  return jwt.sign({ userId }, secret, { expiresIn: '7d' });
+}
+
+router.post('/register', async (req, res, next) => {
+  try {
+    const data = registerSchema.parse(req.body);
+    const email = data.email.toLowerCase();
+
+    const existing = await prisma.users.findUnique({ where: { email } });
+    if (existing) {
+      throw new HttpError(409, 'Пользователь с таким email уже зарегистрирован');
+    }
+
+    const password_hash = await bcrypt.hash(data.password, 10);
+    const user = await prisma.users.create({
+      data: {
+        email,
+        password_hash,
+        full_name: data.full_name,
+        role: 'USER',
+      },
+    });
+
+    const token = signToken(user.id);
+    const { password_hash: _, ...userWithoutPassword } = user;
+    res.status(201).json({ token, user: userWithoutPassword });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/login', async (req, res, next) => {
+  try {
+    const data = loginSchema.parse(req.body);
+    const email = data.email.toLowerCase();
+
+    const user = await prisma.users.findUnique({ where: { email } });
+    if (!user) {
+      throw new HttpError(401, 'Неверный email или пароль');
+    }
+
+    const valid = await bcrypt.compare(data.password, user.password_hash);
+    if (!valid) {
+      throw new HttpError(401, 'Неверный email или пароль');
+    }
+
+    const token = signToken(user.id);
+    const { password_hash: _, ...userWithoutPassword } = user;
+    res.json({ token, user: userWithoutPassword });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;
+
+==> sm1goal-backend/src/validation/schemas.ts <==
+import { z } from 'zod';
+
+export const registerSchema = z.object({
+  email: z.string().email('Некорректный формат email'),
+  password: z.string().min(6, 'Пароль должен содержать минимум 6 символов'),
+  full_name: z.string().trim().min(1, 'Укажите имя'),
+});
+
+export const loginSchema = z.object({
+  email: z.string().email('Некорректный формат email'),
+  password: z.string().min(1, 'Введите пароль'),
+});
+
+export const updateProfileSchema = z.object({
+  full_name: z.string().trim().min(1, 'Имя не может быть пустым').optional(),
+  weight_kg: z.number().positive('Вес должен быть положительным').max(500).optional(),
+  height_cm: z.number().int().min(50).max(300).optional(),
+  age: z.number().int().min(10).max(120).optional(),
+  gender: z.enum(['MALE', 'FEMALE']).optional(),
+  goal: z.enum(['LOSE_WEIGHT', 'MAINTAIN', 'GAIN_MUSCLE']).optional(),
+  daily_calorie_target: z.number().int().min(500).max(10000).optional(),
+  daily_protein_target: z.number().int().min(10).max(1000).optional(),
+  daily_fat_target: z.number().int().min(10).max(500).optional(),
+  daily_carbs_target: z.number().int().min(10).max(1500).optional(),
+});
+
+export const exerciseInputSchema = z.object({
+  exercise_name: z.string().trim().min(1, 'Укажите название упражнения'),
+  sets: z.number().int().positive('Количество подходов должно быть > 0'),
+  reps: z.number().int().positive('Количество повторений должно быть > 0'),
+  weight_kg: z.number().min(0).optional(),
+});
+
+export const createWorkoutSchema = z.object({
+  title: z.string().trim().min(1, 'Укажите название тренировки'),
+  type: z.enum(['STRENGTH', 'RUNNING', 'CARDIO']),
+  duration_minutes: z.number().int().positive('Длительность должна быть > 0'),
+  calories_burned: z.number().int().min(0).optional(),
+  distance_km: z.number().min(0).optional(),
+  workout_date: z.string().optional(),
+  exercises: z.array(exerciseInputSchema).optional(),
+});
+
+export const updateWorkoutSchema = createWorkoutSchema.partial();
+
+export const syncWorkoutSchema = z.object({
+  provider: z.enum(['STRAVA', 'HEVY']),
+  payload: z.record(z.string(), z.unknown()),
+});
+
+export const createMealSchema = z.object({
+  product_id: z.string().min(1, 'Укажите ID продукта'),
+  grams: z.number().positive('Граммовка должна быть больше 0'),
+  meal_type: z.string().trim().min(1, 'Укажите тип приёма пищи'),
+});
+
+export const createProductSchema = z.object({
+  name: z.string().trim().min(1, 'Укажите название продукта'),
+  kcal_per_100g: z.number().min(0, 'Калории не могут быть отрицательными'),
+  protein_per_100g: z.number().min(0, 'Белки не могут быть отрицательными'),
+  fat_per_100g: z.number().min(0, 'Жиры не могут быть отрицательными'),
+  carbs_per_100g: z.number().min(0, 'Углеводы не могут быть отрицательными'),
+});
+
+==> sm1goal-backend/prisma/schema.prisma <==
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model external_connections {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id        String            @db.Uuid
+  provider       external_provider
+  access_token   String?
+  is_active      Boolean           @default(true)
+  last_synced_at DateTime?         @db.Timestamptz(6)
+  users          users             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, provider])
+}
+
+model food_products {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String             @db.VarChar(200)
+  kcal_per_100g    Decimal            @db.Decimal(6, 2)
+  protein_per_100g Decimal            @db.Decimal(5, 2)
+  fat_per_100g     Decimal            @db.Decimal(5, 2)
+  carbs_per_100g   Decimal            @db.Decimal(5, 2)
+  external_source  external_provider?
+  meals            meals[]
+}
+
+model meals {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id       String        @db.Uuid
+  product_id    String        @db.Uuid
+  grams         Decimal       @db.Decimal(6, 2)
+  meal_type     String        @db.VarChar(50)
+  consumed_at   DateTime      @default(now()) @db.Timestamptz(6)
+  food_products food_products @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+  users         users         @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, consumed_at], map: "idx_meals_user_date")
+}
+
+model users {
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                String                 @unique @db.VarChar(255)
+  password_hash        String
+  full_name            String                 @db.VarChar(100)
+  role                 user_role              @default(USER)
+  weight_kg            Decimal?               @db.Decimal(5, 2)
+  height_cm            Int?
+  age                  Int?
+  gender               String?                @db.VarChar(10)
+  goal                 fitness_goal?          @default(MAINTAIN)
+  daily_calorie_target Int?                   @default(2000)
+  daily_protein_target Int?                   @default(150)
+  daily_fat_target     Int?                   @default(65)
+  daily_carbs_target   Int?                   @default(200)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  external_connections external_connections[]
+  meals                meals[]
+  workouts             workouts[]
+}
+
+model workout_exercises {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workout_id    String   @db.Uuid
+  exercise_name String   @db.VarChar(150)
+  sets          Int
+  reps          Int
+  weight_kg     Decimal? @default(0) @db.Decimal(6, 2)
+  workouts      workouts @relation(fields: [workout_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model workouts {
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id           String              @db.Uuid
+  title             String              @db.VarChar(150)
+  type              workout_type
+  duration_minutes  Int
+  calories_burned   Int?                @default(0)
+  distance_km       Decimal?            @db.Decimal(6, 2)
+  source            external_provider?
+  workout_date      DateTime            @default(now()) @db.Timestamptz(6)
+  workout_exercises workout_exercises[]
+  users             users               @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, workout_date], map: "idx_workouts_user_date")
+}
+
+enum external_provider {
+  HEVY
+  FITATU
+  STRAVA
+}
+
+enum fitness_goal {
+  LOSE_WEIGHT
+  MAINTAIN
+  GAIN_MUSCLE
+}
+
+enum user_role {
+  USER
+  TRAINER
+  DIETITIAN
+}
+
+enum workout_type {
+  STRENGTH
+  RUNNING
+  CARDIO
+}
+
+==> sm1goal-backend/prisma/seed.ts <==
+import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+
+const prisma = new PrismaClient();
+
+async function main() {
+  const passwordHash = await bcrypt.hash('Demo123!', 10);
+
+  const user = await prisma.users.upsert({
+    where: { email: 'demo@sm1goal.com' },
+    update: {},
+    create: {
+      email: 'demo@sm1goal.com',
+      password_hash: passwordHash,
+      full_name: 'Алексей Демо',
+      role: 'USER',
+      weight_kg: 80,
+      height_cm: 180,
+      age: 25,
+      gender: 'MALE',
+      goal: 'MAINTAIN',
+      daily_calorie_target: 2800,
+      daily_protein_target: 150,
+      daily_fat_target: 80,
+      daily_carbs_target: 300,
+    },
+  });
+
+  const productsData = [
+    { name: 'Куриная грудка', kcal_per_100g: 165, protein_per_100g: 31, fat_per_100g: 3.6, carbs_per_100g: 0 },
+    { name: 'Рис белый варёный', kcal_per_100g: 130, protein_per_100g: 2.7, fat_per_100g: 0.3, carbs_per_100g: 28 },
+    { name: 'Гречка варёная', kcal_per_100g: 110, protein_per_100g: 4.2, fat_per_100g: 1.1, carbs_per_100g: 21 },
+    { name: 'Яйцо куриное', kcal_per_100g: 155, protein_per_100g: 12.6, fat_per_100g: 10.6, carbs_per_100g: 1.1 },
+    { name: 'Творог 5%', kcal_per_100g: 121, protein_per_100g: 17.2, fat_per_100g: 5, carbs_per_100g: 1.8 },
+    { name: 'Банан', kcal_per_100g: 89, protein_per_100g: 1.1, fat_per_100g: 0.3, carbs_per_100g: 22.8 },
+    { name: 'Овсянка на воде', kcal_per_100g: 88, protein_per_100g: 3, fat_per_100g: 1.7, carbs_per_100g: 15 },
+    { name: 'Лосось запечённый', kcal_per_100g: 208, protein_per_100g: 20, fat_per_100g: 13, carbs_per_100g: 0 },
+  ];
+
+  const products = [];
+  for (const p of productsData) {
+    const existing = await prisma.food_products.findFirst({ where: { name: p.name } });
+    if (existing) {
+      products.push(existing);
+    } else {
+      products.push(await prisma.food_products.create({ data: p }));
+    }
+  }
+
+  const existingWorkouts = await prisma.workouts.count({ where: { user_id: user.id } });
+  if (existingWorkouts === 0) {
+    await prisma.workouts.create({
+      data: {
+        user_id: user.id,
+        title: 'Утренняя пробежка в парке',
+        type: 'RUNNING',
+        duration_minutes: 35,
+        calories_burned: 347,
+        distance_km: 5.4,
+        source: 'STRAVA',
+        workout_date: new Date(Date.now() - 86400000),
+      },
+    });
+
+    await prisma.workouts.create({
+      data: {
+        user_id: user.id,
+        title: 'День ног и спины',
+        type: 'STRENGTH',
+        duration_minutes: 60,
+        calories_burned: 420,
+        source: 'HEVY',
+        workout_date: new Date(Date.now() - 172800000),
+        workout_exercises: {
+          create: [
+            { exercise_name: 'Приседания со штангой', sets: 4, reps: 10, weight_kg: 80 },
+            { exercise_name: 'Жим ногами', sets: 3, reps: 12, weight_kg: 120 },
+            { exercise_name: 'Тяга штанги в наклоне', sets: 4, reps: 10, weight_kg: 60 },
+            { exercise_name: 'Подтягивания', sets: 3, reps: 8, weight_kg: 0 },
+          ],
+        },
+      },
+    });
+
+    await prisma.workouts.create({
+      data: {
+        user_id: user.id,
+        title: 'HIIT кардио сессия',
+        type: 'CARDIO',
+        duration_minutes: 25,
+        calories_burned: 280,
+        workout_date: new Date(),
+      },
+    });
+  }
+
+  const existingMeals = await prisma.meals.count({ where: { user_id: user.id } });
+  if (existingMeals === 0) {
+    const chicken = products[0];
+    const rice = products[1];
+    const cottage = products[4];
+    const banana = products[5];
+    const oatmeal = products[6];
+
+    await prisma.meals.createMany({
+      data: [
+        { user_id: user.id, product_id: oatmeal.id, grams: 250, meal_type: 'Завтрак', consumed_at: new Date() },
+        { user_id: user.id, product_id: banana.id, grams: 120, meal_type: 'Завтрак', consumed_at: new Date() },
+        { user_id: user.id, product_id: chicken.id, grams: 200, meal_type: 'Обед', consumed_at: new Date() },
+        { user_id: user.id, product_id: rice.id, grams: 150, meal_type: 'Обед', consumed_at: new Date() },
+        { user_id: user.id, product_id: cottage.id, grams: 200, meal_type: 'Перекус', consumed_at: new Date() },
+      ],
+    });
+  }
+
+  console.log('✅ Seed completed! Demo user: demo@sm1goal.com / Demo123!');
+}
+
+main()
+  .catch(console.error)
+  .finally(() => prisma.$disconnect());
+
+==> sm1goal-frontend/src/App.tsx <==
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './components/Toast';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { Layout } from './components/Layout';
+import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { DashboardPage } from './pages/DashboardPage';
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <ToastProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route element={<ProtectedRoute />}>
+              <Route element={<Layout />}>
+                <Route path="/" element={<DashboardPage />} />
+              </Route>
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </ToastProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
+
+==> sm1goal-frontend/src/main.tsx <==
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import './index.css';
+import App from './App';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+
+==> sm1goal-frontend/src/context/AuthContext.tsx <==
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { apiFetch, clearToken, getToken, setToken } from '../api/client';
+import type { UserProfile } from '../types';
+
+interface AuthContextValue {
+  user: UserProfile | null;
+  loading: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string, fullName: string) => Promise<void>;
+  logout: () => void;
+  refreshProfile: () => Promise<void>;
+  updateUser: (user: UserProfile) => void;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState<boolean>(() => Boolean(getToken()));
+
+  const refreshProfile = useCallback(async () => {
+    const profile = await apiFetch<UserProfile>('/users/me');
+    setUser(profile);
+  }, []);
+
+  useEffect(() => {
+    if (!getToken()) {
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    refreshProfile()
+      .catch(() => {
+        if (active) {
+          clearToken();
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshProfile]);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const res = await apiFetch<{ token: string; user: UserProfile }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+      setToken(res.token);
+      await refreshProfile();
+    },
+    [refreshProfile]
+  );
+
+  const register = useCallback(
+    async (email: string, password: string, fullName: string) => {
+      const res = await apiFetch<{ token: string; user: UserProfile }>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ email, password, full_name: fullName }),
+      });
+      setToken(res.token);
+      await refreshProfile();
+    },
+    [refreshProfile]
+  );
+
+  const logout = useCallback(() => {
+    clearToken();
+    setUser(null);
+  }, []);
+
+  const updateUser = useCallback((updated: UserProfile) => {
+    setUser((prev) => (prev ? { ...prev, ...updated } : updated));
+  }, []);
+
+  return (
+    <AuthContext.Provider
+      value={{ user, loading, login, register, logout, refreshProfile, updateUser }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+}
+
+==> sm1goal-frontend/src/types.ts <==
+export type FitnessGoal = 'LOSE_WEIGHT' | 'MAINTAIN' | 'GAIN_MUSCLE';
+export type WorkoutType = 'STRENGTH' | 'RUNNING' | 'CARDIO';
+export type ExternalProvider = 'HEVY' | 'FITATU' | 'STRAVA';
+export type MealType = 'Завтрак' | 'Обед' | 'Ужин' | 'Перекус';
+
+export interface FoodProduct {
+  id: string;
+  name: string;
+  kcal_per_100g: string | number;
+  protein_per_100g: string | number;
+  fat_per_100g: string | number;
+  carbs_per_100g: string | number;
+  external_source: ExternalProvider | null;
+}
+
+export interface WorkoutExercise {
+  id: string;
+  exercise_name: string;
+  sets: number;
+  reps: number;
+  weight_kg: string | number | null;
+}
+
+export interface Workout {
+  id: string;
+  user_id: string;
+  title: string;
+  type: WorkoutType;
+  duration_minutes: number;
+  calories_burned: number | null;
+  distance_km: string | number | null;
+  source: ExternalProvider | null;
+  workout_date: string;
+  workout_exercises: WorkoutExercise[];
+}
+
+export interface Meal {
+  id: string;
+  user_id: string;
+  product_id: string;
+  grams: string | number;
+  meal_type: string;
+  consumed_at: string;
+  food_products: FoodProduct;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  role: 'USER' | 'TRAINER' | 'DIETITIAN';
+  weight_kg: string | number | null;
+  height_cm: number | null;
+  age: number | null;
+  gender: string | null;
+  goal: FitnessGoal | null;
+  daily_calorie_target: number | null;
+  daily_protein_target: number | null;
+  daily_fat_target: number | null;
+  daily_carbs_target: number | null;
+  workouts?: Workout[];
+  meals?: Meal[];
+}
+
+export const GOAL_LABELS: Record<FitnessGoal, string> = {
+  LOSE_WEIGHT: 'Похудение (−400 ккал)',
+  MAINTAIN: 'Поддержание веса',
+  GAIN_MUSCLE: 'Набор массы (+350 ккал)',
+};
+
+export const WORKOUT_TYPE_LABELS: Record<WorkoutType, string> = {
+  STRENGTH: 'Силовая',
+  RUNNING: 'Бег',
+  CARDIO: 'Кардио',
+};
+
+export function toNum(value: string | number | null | undefined): number {
+  if (value === null || value === undefined) return 0;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+==> sm1goal-frontend/src/components/MealDiary.tsx <==
+import { Plus, Trash2 } from 'lucide-react';
+import { formatDateTime, toNum, type Meal } from '../types';
+
+interface MealDiaryProps {
+  meals: Meal[];
+  onDelete: (id: string) => void;
+  onAdd: () => void;
+}
+
+export function MealDiary({ meals, onDelete, onAdd }: MealDiaryProps) {
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+            Дневник питания
+          </p>
+          <h2 className="mt-0.5 text-lg font-bold text-white">
+            Приёмы пищи ({meals.length})
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onAdd}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+        >
+          <Plus className="h-4 w-4" />
+          Добавить
+        </button>
+      </div>
+
+      {meals.length === 0 ? (
+        <div className="mt-6 rounded-xl border border-dashed border-slate-800 p-8 text-center text-sm text-slate-400">
+          Записей о приёмах пищи пока нет. Нажмите «Добавить», чтобы записать приём пищи.
+        </div>
+      ) : (
+        <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">
+          {meals.map((meal) => {
+            const factor = toNum(meal.grams) / 100;
+            const kcal = Math.round(toNum(meal.food_products.kcal_per_100g) * factor);
+            const protein = Math.round(toNum(meal.food_products.protein_per_100g) * factor);
+            const fat = Math.round(toNum(meal.food_products.fat_per_100g) * factor);
+            const carbs = Math.round(toNum(meal.food_products.carbs_per_100g) * factor);
+
+            return (
+              <div
+                key={meal.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                      {meal.meal_type}
+                    </span>
+                    <p className="font-semibold text-white">{meal.food_products.name}</p>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {toNum(meal.grams)} г · Б {protein}г / Ж {fat}г / У {carbs}г ·{' '}
+                    {formatDateTime(meal.consumed_at)}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <p className="shrink-0 text-sm font-bold text-emerald-400">{kcal} ккал</p>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(meal.id)}
+                    className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
+                    title="Удалить запись"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/ProtectedRoute.tsx <==
+import { Navigate, Outlet } from 'react-router-dom';
+import { Activity } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+export function ProtectedRoute() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
+        <div className="flex flex-col items-center gap-3">
+          <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+            <Activity className="h-6 w-6" />
+          </div>
+          <p className="text-sm text-slate-400">Загрузка профиля...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <Outlet />;
+}
+
+==> sm1goal-frontend/src/components/WorkoutSyncForm.tsx <==
+import { useState, type FormEvent } from 'react';
+import { Dumbbell, Footprints, Zap } from 'lucide-react';
+
+type SyncProvider = 'STRAVA' | 'HEVY';
+
+interface WorkoutSyncFormProps {
+  onSync: (provider: SyncProvider, payload: Record<string, unknown>) => Promise<void>;
+  syncing: boolean;
+}
+
+export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
+  const [syncProvider, setSyncProvider] = useState<SyncProvider>('STRAVA');
+  const [stravaName, setStravaName] = useState('Утренняя пробежка в парке');
+  const [stravaElapsedSec, setStravaElapsedSec] = useState('2100');
+  const [stravaDistanceM, setStravaDistanceM] = useState('5400');
+  const [stravaKilojoules, setStravaKilojoules] = useState('1450');
+
+  const [hevyTitle, setHevyTitle] = useState('День ног и спины');
+  const [hevyDurationSec, setHevyDurationSec] = useState('3600');
+  const [hevyEstimatedKcal, setHevyEstimatedKcal] = useState('420');
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const payload =
+      syncProvider === 'STRAVA'
+        ? {
+            name: stravaName.trim() || 'Strava Run',
+            elapsed_time: Number(stravaElapsedSec) || 1800,
+            distance: Number(stravaDistanceM) || 5000,
+            kilojoules: stravaKilojoules ? Number(stravaKilojoules) : undefined,
+          }
+        : {
+            title: hevyTitle.trim() || 'Hevy Strength Session',
+            duration_sec: Number(hevyDurationSec) || 3600,
+            estimated_kcal: Number(hevyEstimatedKcal) || 300,
+          };
+
+    await onSync(syncProvider, payload);
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+            Паттерн Adapter
+          </p>
+          <h2 className="mt-0.5 text-lg font-bold text-white">Импорт тренировки</h2>
+        </div>
+        <Zap className="h-5 w-5 text-emerald-400" />
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-950 p-1 ring-1 ring-slate-800">
+        <button
+          type="button"
+          onClick={() => setSyncProvider('STRAVA')}
+          className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition ${
+            syncProvider === 'STRAVA'
+              ? 'bg-orange-500/20 text-orange-300 ring-1 ring-orange-500/40'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Footprints className="h-3.5 w-3.5" />
+          Strava API
+        </button>
+        <button
+          type="button"
+          onClick={() => setSyncProvider('HEVY')}
+          className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition ${
+            syncProvider === 'HEVY'
+              ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Dumbbell className="h-3.5 w-3.5" />
+          Hevy API
+        </button>
+      </div>
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
+        {syncProvider === 'STRAVA' ? (
+          <>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Название (`name`)</label>
+              <input
+                type="text"
+                value={stravaName}
+                onChange={(e) => setStravaName(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="mb-1 block text-xs text-slate-400">Время (сек)</label>
+                <input
+                  type="number"
+                  min={60}
+                  value={stravaElapsedSec}
+                  onChange={(e) => setStravaElapsedSec(e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-400">Дист. (м)</label>
+                <input
+                  type="number"
+                  min={100}
+                  value={stravaDistanceM}
+                  onChange={(e) => setStravaDistanceM(e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-400">кДж (опц.)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={stravaKilojoules}
+                  onChange={(e) => setStravaKilojoules(e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Название (`title`)</label>
+              <input
+                type="text"
+                value={hevyTitle}
+                onChange={(e) => setHevyTitle(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs text-slate-400">Длительность (сек)</label>
+                <input
+                  type="number"
+                  min={60}
+                  value={hevyDurationSec}
+                  onChange={(e) => setHevyDurationSec(e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-400">Калории (`estimated_kcal`)</label>
+                <input
+                  type="number"
+                  min={10}
+                  value={hevyEstimatedKcal}
+                  onChange={(e) => setHevyEstimatedKcal(e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  required
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        <button
+          type="submit"
+          disabled={syncing}
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-white disabled:opacity-60"
+        >
+          <Zap className="h-4 w-4" />
+          {syncing ? 'Синхронизация...' : `Синхронизировать из ${syncProvider}`}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/CalorieBalance.tsx <==
+import { Flame } from 'lucide-react';
+
+interface CalorieBalanceProps {
+  consumed: number;
+  burned: number;
+  target: number;
+}
+
+export function CalorieBalance({ consumed, burned, target }: CalorieBalanceProps) {
+  const safeTarget = Math.max(1, target);
+  const progress = Math.min(100, Math.round((consumed / safeTarget) * 100));
+  const netCalories = consumed - burned;
+  const remaining = target - consumed + burned;
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+          Баланс калорий
+        </p>
+        <Flame className="h-5 w-5 text-amber-400" />
+      </div>
+
+      <div className="mt-3 flex items-baseline gap-2">
+        <span className="text-3xl font-bold text-white">{consumed}</span>
+        <span className="text-sm text-slate-400">/ {target} ккал цель</span>
+      </div>
+
+      <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${
+            consumed > target ? 'bg-rose-500' : 'bg-emerald-500'
+          }`}
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+
+      <div className="mt-5 grid grid-cols-3 gap-2.5">
+        <div className="rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800/80">
+          <p className="text-[11px] text-slate-400">Съедено</p>
+          <p className="mt-0.5 text-sm font-semibold text-emerald-400">+{consumed}</p>
+        </div>
+        <div className="rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800/80">
+          <p className="text-[11px] text-slate-400">Сожжено</p>
+          <p className="mt-0.5 text-sm font-semibold text-amber-400">−{burned}</p>
+        </div>
+        <div className="rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800/80">
+          <p className="text-[11px] text-slate-400">
+            {remaining >= 0 ? 'Осталось' : 'Профицит'}
+          </p>
+          <p
+            className={`mt-0.5 text-sm font-semibold ${
+              remaining >= 0 ? 'text-sky-400' : 'text-rose-400'
+            }`}
+          >
+            {Math.abs(remaining)}
+          </p>
+        </div>
+      </div>
+
+      <p className="mt-3 text-xs text-slate-500">
+        Чистый баланс (съедено − тренировки):{' '}
+        <span className="font-medium text-slate-300">{netCalories} ккал</span>
+      </p>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/WorkoutList.tsx <==
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, Clock, Dumbbell, Footprints, MapPin, Plus, Trash2 } from 'lucide-react';
+import { WORKOUT_TYPE_LABELS, formatDateTime, toNum, type Workout } from '../types';
+
+interface WorkoutListProps {
+  workouts: Workout[];
+  onDelete: (id: string) => void;
+  onAdd: () => void;
+}
+
+export function WorkoutList({ workouts, onDelete, onAdd }: WorkoutListProps) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+            Активность
+          </p>
+          <h2 className="mt-0.5 text-lg font-bold text-white">
+            Тренировки ({workouts.length})
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onAdd}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+        >
+          <Plus className="h-4 w-4" />
+          Добавить
+        </button>
+      </div>
+
+      {workouts.length === 0 ? (
+        <div className="mt-6 rounded-xl border border-dashed border-slate-800 p-8 text-center text-sm text-slate-400">
+          Тренировок пока нет. Добавьте тренировку вручную или импортируйте через Strava / Hevy.
+        </div>
+      ) : (
+        <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">
+          {workouts.map((w) => {
+            const hasExercises = w.workout_exercises && w.workout_exercises.length > 0;
+            const isExpanded = expandedId === w.id;
+
+            return (
+              <div
+                key={w.id}
+                className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5 transition hover:border-slate-700"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                        w.type === 'RUNNING'
+                          ? 'bg-orange-500/15 text-orange-400'
+                          : 'bg-sky-500/15 text-sky-400'
+                      }`}
+                    >
+                      {w.type === 'RUNNING' ? (
+                        <Footprints className="h-5 w-5" />
+                      ) : (
+                        <Dumbbell className="h-5 w-5" />
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold text-white">{w.title}</p>
+                        {w.source && (
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                            {w.source}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                        <span>{WORKOUT_TYPE_LABELS[w.type]}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {w.duration_minutes} мин
+                        </span>
+                        {w.distance_km !== null && toNum(w.distance_km) > 0 && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3 w-3" />
+                            {toNum(w.distance_km)} км
+                          </span>
+                        )}
+                        <span>{formatDateTime(w.workout_date)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <p className="text-sm font-bold text-amber-400">
+                      −{toNum(w.calories_burned)} ккал
+                    </p>
+                    {hasExercises && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : w.id)}
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
+                        title="Упражнения"
+                      >
+                        {isExpanded ? (
+                          <ChevronUp className="h-4 w-4" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4" />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onDelete(w.id)}
+                      className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
+                      title="Удалить тренировку"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {hasExercises && isExpanded && (
+                  <div className="mt-3 space-y-1.5 border-t border-slate-800/80 pt-2.5">
+                    {w.workout_exercises.map((ex) => (
+                      <div
+                        key={ex.id}
+                        className="flex items-center justify-between text-xs text-slate-300"
+                      >
+                        <span>{ex.exercise_name}</span>
+                        <span className="font-mono text-slate-400">
+                          {ex.sets} × {ex.reps}
+                          {toNum(ex.weight_kg) > 0 ? ` · ${toNum(ex.weight_kg)} кг` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/ProfileEditModal.tsx <==
+import { useEffect, useState, type FormEvent } from 'react';
+import { Trash2, X } from 'lucide-react';
+import { apiFetch } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { toNum, type FitnessGoal, type UserProfile } from '../types';
+import { useToast } from './Toast';
+
+interface ProfileEditModalProps {
+  open: boolean;
+  onClose: () => void;
+  user: UserProfile;
+}
+
+export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps) {
+  const { updateUser, logout } = useAuth();
+  const { showToast } = useToast();
+
+  const [fullName, setFullName] = useState(user.full_name);
+  const [weightKg, setWeightKg] = useState(user.weight_kg ? String(toNum(user.weight_kg)) : '');
+  const [heightCm, setHeightCm] = useState(user.height_cm ? String(user.height_cm) : '');
+  const [age, setAge] = useState(user.age ? String(user.age) : '');
+  const [gender, setGender] = useState<'MALE' | 'FEMALE'>(
+    user.gender === 'FEMALE' ? 'FEMALE' : 'MALE'
+  );
+  const [goal, setGoal] = useState<FitnessGoal>(user.goal ?? 'MAINTAIN');
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setFullName(user.full_name);
+    setWeightKg(user.weight_kg ? String(toNum(user.weight_kg)) : '');
+    setHeightCm(user.height_cm ? String(user.height_cm) : '');
+    setAge(user.age ? String(user.age) : '');
+    setGender(user.gender === 'FEMALE' ? 'FEMALE' : 'MALE');
+    setGoal(user.goal ?? 'MAINTAIN');
+
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, user, onClose]);
+
+  if (!open) return null;
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const updated = await apiFetch<UserProfile>('/users/me', {
+        method: 'PUT',
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          weight_kg: weightKg ? Number(weightKg) : undefined,
+          height_cm: heightCm ? Number(heightCm) : undefined,
+          age: age ? Number(age) : undefined,
+          gender,
+          goal,
+        }),
+      });
+      updateUser(updated);
+      showToast('success', 'Профиль обновлён');
+      onClose();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Ошибка обновления профиля');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!window.confirm('Вы уверены? Все данные будут удалены безвозвратно (RODO).')) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await apiFetch('/users/me', { method: 'DELETE' });
+      showToast('success', 'Аккаунт удалён');
+      logout();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Ошибка удаления аккаунта');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-white">Настройки профиля</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Имя</label>
+            <input
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Вес (кг)</label>
+              <input
+                type="number"
+                min={20}
+                max={400}
+                step="0.1"
+                value={weightKg}
+                onChange={(e) => setWeightKg(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Рост (см)</label>
+              <input
+                type="number"
+                min={80}
+                max={260}
+                value={heightCm}
+                onChange={(e) => setHeightCm(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Возраст</label>
+              <input
+                type="number"
+                min={10}
+                max={120}
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Пол</label>
+              <select
+                value={gender}
+                onChange={(e) => setGender(e.target.value as 'MALE' | 'FEMALE')}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="MALE">Мужской</option>
+                <option value="FEMALE">Женский</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Фитнес-цель</label>
+            <select
+              value={goal}
+              onChange={(e) => setGoal(e.target.value as FitnessGoal)}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+            >
+              <option value="LOSE_WEIGHT">Похудение (−400 ккал)</option>
+              <option value="MAINTAIN">Поддержание веса</option>
+              <option value="GAIN_MUSCLE">Набор массы (+350 ккал)</option>
+            </select>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+            >
+              Отмена
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            >
+              {saving ? 'Сохранение...' : 'Сохранить'}
+            </button>
+          </div>
+        </form>
+
+        <div className="mt-6 border-t border-slate-800 pt-4">
+          <button
+            type="button"
+            onClick={() => void handleDeleteAccount()}
+            disabled={deleting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500/20 px-4 py-2.5 text-sm font-semibold text-rose-200 ring-1 ring-rose-500/40 transition hover:bg-rose-500/30 disabled:opacity-60"
+          >
+            <Trash2 className="h-4 w-4" />
+            {deleting ? 'Удаление...' : 'Удалить аккаунт (RODO)'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/MacrosChart.tsx <==
+import { Utensils } from 'lucide-react';
+
+interface MacrosChartProps {
+  protein: number;
+  fat: number;
+  carbs: number;
+  proteinTarget: number;
+  fatTarget: number;
+  carbsTarget: number;
+}
+
+export function MacrosChart({
+  protein,
+  fat,
+  carbs,
+  proteinTarget,
+  fatTarget,
+  carbsTarget,
+}: MacrosChartProps) {
+  const macros = [
+    { label: 'Белки', current: protein, target: proteinTarget, barClass: 'bg-sky-400' },
+    { label: 'Жиры', current: fat, target: fatTarget, barClass: 'bg-amber-400' },
+    { label: 'Углеводы', current: carbs, target: carbsTarget, barClass: 'bg-violet-400' },
+  ];
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+          Макронутриенты (БЖУ)
+        </p>
+        <Utensils className="h-5 w-5 text-sky-400" />
+      </div>
+
+      <div className="mt-4 space-y-4">
+        {macros.map((macro) => {
+          const pct = Math.min(100, Math.round((macro.current / Math.max(1, macro.target)) * 100));
+          return (
+            <div key={macro.label}>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="font-medium text-slate-200">{macro.label}</span>
+                <span className="text-slate-400">
+                  <span className="font-semibold text-white">{macro.current} г</span> / {macro.target} г ({pct}%)
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${macro.barClass}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/ProfileCard.tsx <==
+import { Calculator } from 'lucide-react';
+import { GOAL_LABELS, toNum, type UserProfile } from '../types';
+
+interface ProfileCardProps {
+  user: UserProfile;
+  onRecalculate: () => void;
+  recalculating: boolean;
+}
+
+export function ProfileCard({ user, onRecalculate, recalculating }: ProfileCardProps) {
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+            Профиль атлета
+          </p>
+          <h2 className="mt-1 text-xl font-bold text-white">{user.full_name}</h2>
+          <p className="text-xs text-slate-400">{user.email}</p>
+        </div>
+        <span className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-emerald-400 ring-1 ring-slate-700">
+          {user.goal ? GOAL_LABELS[user.goal] : 'Цель не задана'}
+        </span>
+      </div>
+
+      <div className="mt-5 grid grid-cols-4 gap-2 text-center">
+        <div className="rounded-xl bg-slate-950/60 p-2.5 ring-1 ring-slate-800/80">
+          <p className="text-[11px] text-slate-400">Вес</p>
+          <p className="mt-0.5 text-sm font-semibold text-white">
+            {user.weight_kg ? `${toNum(user.weight_kg)} кг` : '—'}
+          </p>
+        </div>
+        <div className="rounded-xl bg-slate-950/60 p-2.5 ring-1 ring-slate-800/80">
+          <p className="text-[11px] text-slate-400">Рост</p>
+          <p className="mt-0.5 text-sm font-semibold text-white">
+            {user.height_cm ? `${user.height_cm} см` : '—'}
+          </p>
+        </div>
+        <div className="rounded-xl bg-slate-950/60 p-2.5 ring-1 ring-slate-800/80">
+          <p className="text-[11px] text-slate-400">Возраст</p>
+          <p className="mt-0.5 text-sm font-semibold text-white">{user.age ?? '—'}</p>
+        </div>
+        <div className="rounded-xl bg-slate-950/60 p-2.5 ring-1 ring-slate-800/80">
+          <p className="text-[11px] text-slate-400">Пол</p>
+          <p className="mt-0.5 text-sm font-semibold text-white">
+            {user.gender === 'FEMALE' ? 'Ж' : 'М'}
+          </p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onRecalculate}
+        disabled={recalculating}
+        className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        <Calculator className="h-4 w-4" />
+        {recalculating ? 'Пересчёт...' : 'Пересчитать норму (Strategy)'}
+      </button>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/Layout.tsx <==
+import { useState } from 'react';
+import { Outlet } from 'react-router-dom';
+import { Activity, LogOut, RefreshCw, Settings, User as UserIcon } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from './Toast';
+import { ProfileEditModal } from './ProfileEditModal';
+
+export function Layout() {
+  const { user, logout, refreshProfile } = useAuth();
+  const { showToast } = useToast();
+  const [refreshing, setRefreshing] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshProfile();
+      showToast('success', 'Данные обновлены');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Ошибка обновления');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+              <Activity className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight text-white">Sm1Goal</h1>
+                <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400 ring-1 ring-emerald-500/20">
+                  Fitness & Nutrition
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">Единый хаб тренировок и питания</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {user && (
+              <div className="hidden items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5 sm:flex">
+                <UserIcon className="h-4 w-4 text-emerald-400" />
+                <span className="text-sm font-medium text-slate-100">{user.full_name}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              disabled={refreshing}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 disabled:opacity-50"
+              title="Обновить данные"
+            >
+              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Обновить</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800"
+              title="Настройки профиля"
+            >
+              <Settings className="h-4 w-4" />
+              <span className="hidden sm:inline">Профиль</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm font-medium text-rose-300 transition hover:border-rose-500/40 hover:bg-rose-950/40"
+              title="Выйти"
+            >
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Выход</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <Outlet />
+      </main>
+
+      {user && (
+        <ProfileEditModal
+          open={profileOpen}
+          onClose={() => setProfileOpen(false)}
+          user={user}
+        />
+      )}
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/AddMealModal.tsx <==
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Search, X } from 'lucide-react';
+import { apiFetch } from '../api/client';
+import { toNum, type FoodProduct, type MealType } from '../types';
+import { useToast } from './Toast';
+
+interface AddMealModalProps {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => Promise<void>;
+  products: FoodProduct[];
+}
+
+const MEAL_TYPES: MealType[] = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
+
+export function AddMealModal({ open, onClose, onCreated, products }: AddMealModalProps) {
+  const { showToast } = useToast();
+  const [search, setSearch] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState<FoodProduct | null>(null);
+  const [grams, setGrams] = useState('150');
+  const [mealType, setMealType] = useState<MealType>('Обед');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter((p) => p.name.toLowerCase().includes(q));
+  }, [products, search]);
+
+  const preview = useMemo(() => {
+    if (!selectedProduct) return null;
+    const factor = (Number(grams) || 0) / 100;
+    return {
+      kcal: Math.round(toNum(selectedProduct.kcal_per_100g) * factor),
+      protein: Math.round(toNum(selectedProduct.protein_per_100g) * factor),
+      fat: Math.round(toNum(selectedProduct.fat_per_100g) * factor),
+      carbs: Math.round(toNum(selectedProduct.carbs_per_100g) * factor),
+    };
+  }, [selectedProduct, grams]);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedProduct) return;
+    setSubmitting(true);
+    try {
+      await apiFetch('/meals', {
+        method: 'POST',
+        body: JSON.stringify({
+          product_id: selectedProduct.id,
+          grams: Number(grams) || 100,
+          meal_type: mealType,
+        }),
+      });
+      showToast('success', 'Приём пищи добавлен');
+      setSelectedProduct(null);
+      setSearch('');
+      await onCreated();
+      onClose();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Ошибка добавления приёма пищи');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-white">Добавить приём пищи</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Найти продукт..."
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pr-3 pl-9 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+            {filteredProducts.map((p) => {
+              const selected = selectedProduct?.id === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedProduct(p)}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-sm transition ${
+                    selected
+                      ? 'border-emerald-500 bg-emerald-500/15 text-white'
+                      : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  <span className="font-medium">{p.name}</span>
+                  <span className="text-xs text-slate-400">{toNum(p.kcal_per_100g)} ккал / 100г</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedProduct && (
+            <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-slate-950/70 p-3.5">
+              <p className="text-sm font-semibold text-emerald-400">{selectedProduct.name}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-slate-400">Граммовка (г)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={grams}
+                    onChange={(e) => setGrams(e.target.value)}
+                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-slate-400">Приём пищи</label>
+                  <select
+                    value={mealType}
+                    onChange={(e) => setMealType(e.target.value as MealType)}
+                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  >
+                    {MEAL_TYPES.map((mt) => (
+                      <option key={mt} value={mt}>
+                        {mt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {preview && (
+                <p className="text-xs text-slate-300">
+                  Итого: <span className="font-bold text-emerald-400">{preview.kcal} ккал</span> · Б{' '}
+                  {preview.protein}г / Ж {preview.fat}г / У {preview.carbs}г
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+            >
+              Отмена
+            </button>
+            <button
+              type="submit"
+              disabled={!selectedProduct || submitting}
+              className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            >
+              {submitting ? 'Сохранение...' : 'Добавить в дневник'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/Toast.tsx <==
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+
+interface ToastState {
+  type: 'success' | 'error';
+  text: string;
+}
+
+interface ToastContextValue {
+  showToast: (type: 'success' | 'error', text: string) => void;
+}
+
+const ToastContext = createContext<ToastContextValue | null>(null);
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error', text: string) => {
+    setToast({ type, text });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  return (
+    <ToastContext.Provider value={{ showToast }}>
+      {children}
+      {toast && (
+        <div className="fixed right-4 bottom-4 z-50 max-w-md">
+          <div
+            className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-md ${
+              toast.type === 'success'
+                ? 'border-emerald-500/30 bg-emerald-950/90 text-emerald-200'
+                : 'border-rose-500/30 bg-rose-950/90 text-rose-200'
+            }`}
+          >
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+            )}
+            <span>{toast.text}</span>
+          </div>
+        </div>
+      )}
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast(): ToastContextValue {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error('useToast must be used within ToastProvider');
+  return ctx;
+}
+
+==> sm1goal-frontend/src/components/ProductCatalog.tsx <==
+import { useMemo, useState, type FormEvent } from 'react';
+import { Apple, Plus, Search, X } from 'lucide-react';
+import { apiFetch } from '../api/client';
+import { toNum, type FoodProduct } from '../types';
+import { useToast } from './Toast';
+
+interface ProductCatalogProps {
+  products: FoodProduct[];
+  onProductCreated: () => Promise<void>;
+}
+
+export function ProductCatalog({ products, onProductCreated }: ProductCatalogProps) {
+  const { showToast } = useToast();
+  const [search, setSearch] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [name, setName] = useState('');
+  const [kcal, setKcal] = useState('');
+  const [protein, setProtein] = useState('');
+  const [fat, setFat] = useState('');
+  const [carbs, setCarbs] = useState('');
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter((p) => p.name.toLowerCase().includes(q));
+  }, [products, search]);
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      await apiFetch<FoodProduct>('/products', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name.trim(),
+          kcal_per_100g: Number(kcal),
+          protein_per_100g: Number(protein),
+          fat_per_100g: Number(fat),
+          carbs_per_100g: Number(carbs),
+        }),
+      });
+      showToast('success', `Продукт «${name.trim()}» добавлен в каталог`);
+      setName('');
+      setKcal('');
+      setProtein('');
+      setFat('');
+      setCarbs('');
+      setShowForm(false);
+      await onProductCreated();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Ошибка добавления продукта');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+            База Supabase
+          </p>
+          <h2 className="mt-0.5 text-lg font-bold text-white">
+            Каталог продуктов ({products.length})
+          </h2>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowForm((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800"
+          >
+            {showForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+            {showForm ? 'Отмена' : 'Новый продукт'}
+          </button>
+          <Apple className="h-5 w-5 text-rose-400" />
+        </div>
+      </div>
+
+      {showForm && (
+        <form
+          onSubmit={(e) => void handleCreate(e)}
+          className="mt-4 space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5"
+        >
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Название продукта"
+            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            required
+          />
+          <div className="grid grid-cols-4 gap-2">
+            <input
+              type="number"
+              min={0}
+              step="0.1"
+              value={kcal}
+              onChange={(e) => setKcal(e.target.value)}
+              placeholder="Ккал"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+            <input
+              type="number"
+              min={0}
+              step="0.1"
+              value={protein}
+              onChange={(e) => setProtein(e.target.value)}
+              placeholder="Белки"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+            <input
+              type="number"
+              min={0}
+              step="0.1"
+              value={fat}
+              onChange={(e) => setFat(e.target.value)}
+              placeholder="Жиры"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+            <input
+              type="number"
+              min={0}
+              step="0.1"
+              value={carbs}
+              onChange={(e) => setCarbs(e.target.value)}
+              placeholder="Углев."
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+          >
+            {submitting ? 'Сохранение...' : 'Сохранить продукт (на 100 г)'}
+          </button>
+        </form>
+      )}
+
+      <div className="relative mt-4">
+        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Поиск продукта..."
+          className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pr-3 pl-9 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+        />
+      </div>
+
+      {filteredProducts.length === 0 ? (
+        <div className="mt-4 rounded-xl border border-dashed border-slate-800 p-8 text-center text-sm text-slate-400">
+          Продукты не найдены.
+        </div>
+      ) : (
+        <div className="mt-4 max-h-72 space-y-2 overflow-y-auto pr-1">
+          {filteredProducts.map((product) => (
+            <div
+              key={product.id}
+              className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3.5 py-2.5"
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-white">{product.name}</p>
+                  {product.external_source && (
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
+                      {product.external_source}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  На 100 г: Б {toNum(product.protein_per_100g)}г · Ж{' '}
+                  {toNum(product.fat_per_100g)}г · У {toNum(product.carbs_per_100g)}г
+                </p>
+              </div>
+              <span className="shrink-0 rounded-lg bg-slate-800/80 px-2.5 py-1 text-xs font-semibold text-slate-200">
+                {toNum(product.kcal_per_100g)} ккал
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/components/AddWorkoutModal.tsx <==
+import { useEffect, useState, type FormEvent } from 'react';
+import { Plus, Trash2, X } from 'lucide-react';
+import { apiFetch } from '../api/client';
+import type { WorkoutType } from '../types';
+import { useToast } from './Toast';
+
+interface AddWorkoutModalProps {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => Promise<void>;
+}
+
+interface ExerciseDraft {
+  exercise_name: string;
+  sets: string;
+  reps: string;
+  weight_kg: string;
+}
+
+export function AddWorkoutModal({ open, onClose, onCreated }: AddWorkoutModalProps) {
+  const { showToast } = useToast();
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState<WorkoutType>('STRENGTH');
+  const [duration, setDuration] = useState('45');
+  const [calories, setCalories] = useState('350');
+  const [distance, setDistance] = useState('');
+  const [exercises, setExercises] = useState<ExerciseDraft[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const addExercise = () => {
+    setExercises((prev) => [...prev, { exercise_name: '', sets: '3', reps: '10', weight_kg: '0' }]);
+  };
+
+  const removeExercise = (idx: number) => {
+    setExercises((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const updateExercise = (idx: number, field: keyof ExerciseDraft, value: string) => {
+    setExercises((prev) => prev.map((ex, i) => (i === idx ? { ...ex, [field]: value } : ex)));
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const validExercises =
+        type === 'STRENGTH'
+          ? exercises
+              .filter((ex) => ex.exercise_name.trim())
+              .map((ex) => ({
+                exercise_name: ex.exercise_name.trim(),
+                sets: Number(ex.sets) || 3,
+                reps: Number(ex.reps) || 10,
+                weight_kg: Number(ex.weight_kg) || 0,
+              }))
+          : undefined;
+
+      await apiFetch('/workouts', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: title.trim(),
+          type,
+          duration_minutes: Number(duration) || 30,
+          calories_burned: calories ? Number(calories) : undefined,
+          distance_km: type === 'RUNNING' && distance ? Number(distance) : undefined,
+          exercises: validExercises,
+        }),
+      });
+
+      showToast('success', 'Тренировка добавлена');
+      setTitle('');
+      setExercises([]);
+      await onCreated();
+      onClose();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Ошибка создания тренировки');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-white">Новая тренировка</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Название</label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Например: Грудь и трицепс"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Тип</label>
+              <select
+                value={type}
+                onChange={(e) => setType(e.target.value as WorkoutType)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="STRENGTH">Силовая</option>
+                <option value="RUNNING">Бег</option>
+                <option value="CARDIO">Кардио</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Минуты</label>
+              <input
+                type="number"
+                min={1}
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                required
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Ккал</label>
+              <input
+                type="number"
+                min={0}
+                value={calories}
+                onChange={(e) => setCalories(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {type === 'RUNNING' && (
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Дистанция (км)</label>
+              <input
+                type="number"
+                min={0}
+                step="0.1"
+                value={distance}
+                onChange={(e) => setDistance(e.target.value)}
+                placeholder="5.0"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          )}
+
+          {type === 'STRENGTH' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-slate-300">Упражнения</label>
+                <button
+                  type="button"
+                  onClick={addExercise}
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-emerald-400 hover:bg-slate-700"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Упражнение
+                </button>
+              </div>
+
+              {exercises.map((ex, idx) => (
+                <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                  <input
+                    type="text"
+                    value={ex.exercise_name}
+                    onChange={(e) => updateExercise(idx, 'exercise_name', e.target.value)}
+                    placeholder="Жим лёжа"
+                    className="col-span-5 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={ex.sets}
+                    onChange={(e) => updateExercise(idx, 'sets', e.target.value)}
+                    placeholder="Подх."
+                    title="Подходы"
+                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={ex.reps}
+                    onChange={(e) => updateExercise(idx, 'reps', e.target.value)}
+                    placeholder="Повт."
+                    title="Повторения"
+                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={ex.weight_kg}
+                    onChange={(e) => updateExercise(idx, 'weight_kg', e.target.value)}
+                    placeholder="Кг"
+                    title="Вес (кг)"
+                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeExercise(idx)}
+                    className="col-span-1 flex justify-center text-slate-500 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+            >
+              Отмена
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            >
+              {submitting ? 'Сохранение...' : 'Сохранить тренировку'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/api/client.ts <==
+const API_BASE = 'http://localhost:3001/api';
+
+export function getToken(): string | null {
+  return localStorage.getItem('sm1goal_token');
+}
+
+export function setToken(token: string): void {
+  localStorage.setItem('sm1goal_token', token);
+}
+
+export function clearToken(): void {
+  localStorage.removeItem('sm1goal_token');
+}
+
+export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> | undefined),
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    clearToken();
+    window.location.href = '/login';
+    throw new Error('Сессия истекла. Войдите снова.');
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || `Ошибка сервера: ${res.status}`);
+  }
+
+  return data as T;
+}
+
+==> sm1goal-frontend/src/pages/RegisterPage.tsx <==
+import { useState, type FormEvent } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { Activity, AlertCircle } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+export function RegisterPage() {
+  const { user, register } = useAuth();
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  if (user) {
+    return <Navigate to="/" replace />;
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (password !== confirmPassword) {
+      setError('Пароли не совпадают');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await register(email.trim(), password, fullName.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка регистрации');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-12 text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+            <Activity className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-white">Sm1Goal</h1>
+            <p className="text-xs text-slate-400">Создание нового аккаунта</p>
+          </div>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Имя</label>
+            <input
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Иван Иванов"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Пароль (мин. 6 символов)</label>
+            <input
+              type="password"
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Повторите пароль</label>
+            <input
+              type="password"
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="••••••••"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+
+          {error && (
+            <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2.5 text-xs text-rose-200">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+          >
+            {submitting ? 'Регистрация...' : 'Зарегистрироваться'}
+          </button>
+        </form>
+
+        <p className="mt-5 text-center text-xs text-slate-400">
+          Уже есть аккаунт?{' '}
+          <Link to="/login" className="font-semibold text-emerald-400 hover:text-emerald-300">
+            Войти
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/pages/LoginPage.tsx <==
+import { useState, type FormEvent } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { Activity, AlertCircle } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+export function LoginPage() {
+  const { user, login } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  if (user) {
+    return <Navigate to="/" replace />;
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await login(email.trim(), password);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось войти');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const fillDemo = () => {
+    setEmail('demo@sm1goal.com');
+    setPassword('Demo123!');
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-12 text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+            <Activity className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-white">Sm1Goal</h1>
+            <p className="text-xs text-slate-400">Вход в личный кабинет</p>
+          </div>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="demo@sm1goal.com"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">Пароль</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </div>
+
+          {error && (
+            <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2.5 text-xs text-rose-200">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+          >
+            {submitting ? 'Вход...' : 'Войти'}
+          </button>
+        </form>
+
+        <button
+          type="button"
+          onClick={fillDemo}
+          className="mt-3 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
+        >
+          Заполнить демо-данные (demo@sm1goal.com)
+        </button>
+
+        <p className="mt-5 text-center text-xs text-slate-400">
+          Нет аккаунта?{' '}
+          <Link to="/register" className="font-semibold text-emerald-400 hover:text-emerald-300">
+            Зарегистрироваться
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+==> sm1goal-frontend/src/pages/DashboardPage.tsx <==
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
+import { ProfileCard } from '../components/ProfileCard';
+import { CalorieBalance } from '../components/CalorieBalance';
+import { MacrosChart } from '../components/MacrosChart';
+import { WorkoutSyncForm } from '../components/WorkoutSyncForm';
+import { WorkoutList } from '../components/WorkoutList';
+import { MealDiary } from '../components/MealDiary';
+import { ProductCatalog } from '../components/ProductCatalog';
+import { AddWorkoutModal } from '../components/AddWorkoutModal';
+import { AddMealModal } from '../components/AddMealModal';
+import { toNum, type FoodProduct, type Meal, type UserProfile, type Workout } from '../types';
+
+export function DashboardPage() {
+  const { user, updateUser } = useAuth();
+  const { showToast } = useToast();
+
+  const [products, setProducts] = useState<FoodProduct[]>([]);
+  const [workouts, setWorkouts] = useState<Workout[]>(user?.workouts ?? []);
+  const [meals, setMeals] = useState<Meal[]>(user?.meals ?? []);
+  const [loading, setLoading] = useState(true);
+
+  const [recalculating, setRecalculating] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [showAddWorkout, setShowAddWorkout] = useState(false);
+  const [showAddMeal, setShowAddMeal] = useState(false);
+
+  const refreshWorkouts = useCallback(async () => {
+    const data = await apiFetch<Workout[]>('/workouts');
+    setWorkouts(data);
+  }, []);
+
+  const refreshMeals = useCallback(async () => {
+    const data = await apiFetch<Meal[]>('/meals');
+    setMeals(data);
+  }, []);
+
+  const refreshProducts = useCallback(async () => {
+    const data = await apiFetch<FoodProduct[]>('/products');
+    setProducts(data);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiFetch<Workout[]>('/workouts'),
+      apiFetch<Meal[]>('/meals'),
+      apiFetch<FoodProduct[]>('/products'),
+    ])
+      .then(([w, m, p]) => {
+        if (!active) return;
+        setWorkouts(w);
+        setMeals(m);
+        setProducts(p);
+      })
+      .catch((err) => {
+        if (!active) return;
+        showToast('error', err instanceof Error ? err.message : 'Ошибка загрузки данных');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
+
+  const nutritionStats = useMemo(() => {
+    const totals = meals.reduce(
+      (acc, meal) => {
+        const factor = toNum(meal.grams) / 100;
+        acc.kcal += toNum(meal.food_products.kcal_per_100g) * factor;
+        acc.protein += toNum(meal.food_products.protein_per_100g) * factor;
+        acc.fat += toNum(meal.food_products.fat_per_100g) * factor;
+        acc.carbs += toNum(meal.food_products.carbs_per_100g) * factor;
+        return acc;
+      },
+      { kcal: 0, protein: 0, fat: 0, carbs: 0 }
+    );
+
+    const burned = workouts.reduce((sum, w) => sum + toNum(w.calories_burned), 0);
+
+    return {
+      kcal: Math.round(totals.kcal),
+      protein: Math.round(totals.protein),
+      fat: Math.round(totals.fat),
+      carbs: Math.round(totals.carbs),
+      burned: Math.round(burned),
+    };
+  }, [meals, workouts]);
+
+  const handleRecalculate = useCallback(async () => {
+    setRecalculating(true);
+    try {
+      const res = await apiFetch<{ message: string; user: UserProfile }>(
+        '/users/me/recalculate-target',
+        { method: 'POST' }
+      );
+      updateUser(res.user);
+      showToast('success', `Норма обновлена: ${res.user.daily_calorie_target} ккал/день`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Ошибка пересчёта калорий');
+    } finally {
+      setRecalculating(false);
+    }
+  }, [updateUser, showToast]);
+
+  const handleSyncWorkout = useCallback(
+    async (provider: 'STRAVA' | 'HEVY', payload: Record<string, unknown>) => {
+      setSyncing(true);
+      try {
+        const res = await apiFetch<{ message: string; workout: Workout }>('/workouts/sync', {
+          method: 'POST',
+          body: JSON.stringify({ provider, payload }),
+        });
+        await refreshWorkouts();
+        showToast('success', `Тренировка «${res.workout.title}» импортирована (${provider})`);
+      } catch (err) {
+        showToast('error', err instanceof Error ? err.message : 'Ошибка синхронизации');
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [refreshWorkouts, showToast]
+  );
+
+  const handleDeleteWorkout = useCallback(
+    async (id: string) => {
+      if (!window.confirm('Удалить эту тренировку?')) return;
+      try {
+        await apiFetch(`/workouts/${id}`, { method: 'DELETE' });
+        await refreshWorkouts();
+        showToast('success', 'Тренировка удалена');
+      } catch (err) {
+        showToast('error', err instanceof Error ? err.message : 'Ошибка удаления тренировки');
+      }
+    },
+    [refreshWorkouts, showToast]
+  );
+
+  const handleDeleteMeal = useCallback(
+    async (id: string) => {
+      if (!window.confirm('Удалить этот приём пищи?')) return;
+      try {
+        await apiFetch(`/meals/${id}`, { method: 'DELETE' });
+        await refreshMeals();
+        showToast('success', 'Приём пищи удалён');
+      } catch (err) {
+        showToast('error', err instanceof Error ? err.message : 'Ошибка удаления записи');
+      }
+    },
+    [refreshMeals, showToast]
+  );
+
+  if (!user) return null;
+
+  if (loading) {
+    return (
+      <div className="grid gap-6 md:grid-cols-3">
+        {[1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="h-48 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/60"
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <section className="grid gap-6 lg:grid-cols-3">
+        <ProfileCard
+          user={user}
+          onRecalculate={() => void handleRecalculate()}
+          recalculating={recalculating}
+        />
+        <CalorieBalance
+          consumed={nutritionStats.kcal}
+          burned={nutritionStats.burned}
+          target={user.daily_calorie_target ?? 2000}
+        />
+        <MacrosChart
+          protein={nutritionStats.protein}
+          fat={nutritionStats.fat}
+          carbs={nutritionStats.carbs}
+          proteinTarget={user.daily_protein_target ?? 150}
+          fatTarget={user.daily_fat_target ?? 65}
+          carbsTarget={user.daily_carbs_target ?? 200}
+        />
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-5">
+        <div className="lg:col-span-2">
+          <WorkoutSyncForm onSync={handleSyncWorkout} syncing={syncing} />
+        </div>
+        <div className="lg:col-span-3">
+          <WorkoutList
+            workouts={workouts}
+            onDelete={(id) => void handleDeleteWorkout(id)}
+            onAdd={() => setShowAddWorkout(true)}
+          />
+        </div>
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        <MealDiary
+          meals={meals}
+          onDelete={(id) => void handleDeleteMeal(id)}
+          onAdd={() => setShowAddMeal(true)}
+        />
+        <ProductCatalog products={products} onProductCreated={refreshProducts} />
+      </section>
+
+      <AddWorkoutModal
+        open={showAddWorkout}
+        onClose={() => setShowAddWorkout(false)}
+        onCreated={refreshWorkouts}
+      />
+
+      <AddMealModal
+        open={showAddMeal}
+        onClose={() => setShowAddMeal(false)}
+        onCreated={refreshMeals}
+        products={products}
+      />
+    </>
+  );
+}
