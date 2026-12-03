@@ -91,6 +91,16 @@ model workout_exercises {
   workouts      workouts @relation(fields: [workout_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
+model exercise_catalog {
+  id           String   @id
+  name         String   @db.VarChar(200)
+  category     String
+  muscles      String[]
+  equipment    String?
+  refreshed_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([name])
+}
+
 model workouts {
   id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id           String              @db.Uuid
@@ -100,6 +110,7 @@ model workouts {
   calories_burned   Int?                @default(0)
   distance_km       Decimal?            @db.Decimal(6, 2)
   source            external_provider?
+  route_points      Json                @default("[]")
   workout_date      DateTime            @default(now()) @db.Timestamptz(6)
   workout_exercises workout_exercises[]
   users             users               @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)

@@ -1,9 +1,10 @@
+import { pl } from '../i18n/pl';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Trash2, X } from 'lucide-react';
+
 import { apiFetch } from '../api/client';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 import { toNum, type FitnessGoal, type UserProfile } from '../types';
-import { useToast } from './Toast';
+import { useToast } from './toastState';
 
 interface ProfileEditModalProps {
   open: boolean;
@@ -28,13 +29,6 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
 
   useEffect(() => {
     if (!open) return;
-    setFullName(user.full_name);
-    setWeightKg(user.weight_kg ? String(toNum(user.weight_kg)) : '');
-    setHeightCm(user.height_cm ? String(user.height_cm) : '');
-    setAge(user.age ? String(user.age) : '');
-    setGender(user.gender === 'FEMALE' ? 'FEMALE' : 'MALE');
-    setGoal(user.goal ?? 'MAINTAIN');
-
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -60,10 +54,10 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
         }),
       });
       updateUser(updated);
-      showToast('success', 'Профиль обновлён');
+      showToast('success', pl.profilZaktualizowany);
       onClose();
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Ошибка обновления профиля');
+      showToast('error', err instanceof Error ? err.message : pl.nieUdaloSieZapisacProfilu);
     } finally {
       setSaving(false);
     }
@@ -81,21 +75,21 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Ошибка экспорта');
+      showToast('error', err instanceof Error ? err.message : pl.nieUdaloSieWyeksportowacDanych);
     }
   };
 
   const handleDeleteAccount = async () => {
-    if (!window.confirm('Вы уверены? Все данные будут удалены безвозвратно (RODO).')) {
+    if (!window.confirm(pl.czyNaPewnoChceszTrwaleUsunacKontoIWszystkieDane)) {
       return;
     }
     setDeleting(true);
     try {
       await apiFetch('/users/me', { method: 'DELETE' });
-      showToast('success', 'Аккаунт удалён');
+      showToast('success', pl.kontoUsuniete);
       logout();
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Ошибка удаления аккаунта');
+      showToast('error', err instanceof Error ? err.message : pl.nieUdaloSieUsunacKonta);
     } finally {
       setDeleting(false);
     }
@@ -107,39 +101,39 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
       onClick={onClose}
     >
       <div
-        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-white">Настройки профиля</h3>
+          <h3 className="text-lg font-bold text-white">{pl.profile}</h3>
           <button
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
-            <X className="h-5 w-5" />
+            <span>{pl.close}</span>
           </button>
         </div>
 
         <button type="button" onClick={() => void handleExport()} className="mt-3 rounded-lg border border-slate-700 px-3 py-2 text-sm">
-          Скачать профиль, тренировки и питание (JSON)
+          {pl.eksportujProfilTreningiIPosilkiJSON}
         </button>
 
         <form onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Имя</label>
+            <label className="mb-1 block text-xs text-slate-400">{pl.imieINazwisko}</label>
             <input
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               required
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Вес (кг)</label>
+              <label className="mb-1 block text-xs text-slate-400">{pl.masaCialaKg}</label>
               <input
                 type="number"
                 min={20}
@@ -147,54 +141,54 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
                 step="0.1"
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Рост (см)</label>
+              <label className="mb-1 block text-xs text-slate-400">{pl.wzrostCm}</label>
               <input
                 type="number"
                 min={80}
                 max={260}
                 value={heightCm}
                 onChange={(e) => setHeightCm(e.target.value)}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Возраст</label>
+              <label className="mb-1 block text-xs text-slate-400">{pl.wiek}</label>
               <input
                 type="number"
                 min={10}
                 max={120}
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Пол</label>
+              <label className="mb-1 block text-xs text-slate-400">{pl.plec}</label>
               <select
                 value={gender}
                 onChange={(e) => setGender(e.target.value as 'MALE' | 'FEMALE')}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               >
-                <option value="MALE">Мужской</option>
-                <option value="FEMALE">Женский</option>
+                <option value="MALE">{pl.mezczyzna}</option>
+                <option value="FEMALE">{pl.kobieta}</option>
               </select>
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Фитнес-цель</label>
+            <label className="mb-1 block text-xs text-slate-400">{pl.cel}</label>
             <select
               value={goal}
               onChange={(e) => setGoal(e.target.value as FitnessGoal)}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
             >
-              <option value="LOSE_WEIGHT">Похудение (−400 ккал)</option>
-              <option value="MAINTAIN">Поддержание веса</option>
-              <option value="GAIN_MUSCLE">Набор массы (+350 ккал)</option>
+              <option value="LOSE_WEIGHT">{pl.redukcjaMasy400Kcal}</option>
+              <option value="MAINTAIN">{pl.utrzymanieMasy}</option>
+              <option value="GAIN_MUSCLE">{pl.budowaMasy350Kcal}</option>
             </select>
           </div>
 
@@ -204,14 +198,14 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
               onClick={onClose}
               className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
             >
-              Отмена
+              {pl.cancel}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+              className="rounded-xl bg-action px-4 py-2 text-sm font-semibold text-[#090A0D] transition hover:bg-white disabled:opacity-60"
             >
-              {saving ? 'Сохранение...' : 'Сохранить'}
+              {saving ? pl.zapisywanie : pl.save}
             </button>
           </div>
         </form>
@@ -223,8 +217,8 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
             disabled={deleting}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500/20 px-4 py-2.5 text-sm font-semibold text-rose-200 ring-1 ring-rose-500/40 transition hover:bg-rose-500/30 disabled:opacity-60"
           >
-            <Trash2 className="h-4 w-4" />
-            {deleting ? 'Удаление...' : 'Удалить аккаунт (RODO)'}
+
+            {deleting ? pl.usuwanie : pl.usunKontoRODO}
           </button>
         </div>
       </div>

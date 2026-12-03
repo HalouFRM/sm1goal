@@ -29,7 +29,7 @@ router.get('/me', async (req, res, next) => {
     const user = await prisma.users.findUnique({ where: { id: req.userId! } });
 
     if (!user) {
-      throw new HttpError(404, 'Пользователь не найден');
+      throw new HttpError(404, 'Nie znaleziono użytkownika');
     }
 
     const { password_hash: _, ...userWithoutPassword } = user;
@@ -55,7 +55,7 @@ router.get('/me/export', async (req, res, next) => {
       },
     });
 
-    if (!user) throw new HttpError(404, 'Пользователь не найден');
+    if (!user) throw new HttpError(404, 'Nie znaleziono użytkownika');
 
     const { password_hash: _, ...data } = user;
     res.set('Cache-Control', 'no-store');
@@ -94,7 +94,7 @@ router.put('/me', async (req, res, next) => {
       if (hasMetricsChange && !hasExplicitTargets) {
         const existing = await tx.users.findUnique({ where: { id: req.userId! } });
         if (!existing) {
-          throw new HttpError(404, 'Пользователь не найден');
+          throw new HttpError(404, 'Nie znaleziono użytkownika');
         }
         const targets = calculateTargetsFromUser({
           goal: data.goal !== undefined ? data.goal : existing.goal,
@@ -134,7 +134,7 @@ router.delete('/me', async (req, res, next) => {
     await prisma.users.delete({
       where: { id: req.userId! },
     });
-    res.json({ message: 'Аккаунт и все связанные данные удалены' });
+    res.json({ message: 'Konto i powiązane dane zostały usunięte' });
   } catch (err) {
     next(err);
   }
@@ -146,7 +146,7 @@ router.post('/me/recalculate-target', async (req, res, next) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${req.userId!}::uuid FOR UPDATE`;
       const user = await tx.users.findUnique({ where: { id: req.userId! } });
       if (!user) {
-        throw new HttpError(404, 'Пользователь не найден');
+        throw new HttpError(404, 'Nie znaleziono użytkownika');
       }
 
       const targets = calculateTargetsFromUser(user);
@@ -165,7 +165,7 @@ router.post('/me/recalculate-target', async (req, res, next) => {
     });
 
     const { password_hash: _, ...userWithoutPassword } = updated;
-    res.json({ message: 'Норма калорий и БЖУ обновлена через Strategy', user: userWithoutPassword });
+    res.json({ message: 'Zapotrzebowanie zaktualizowane', user: userWithoutPassword });
   } catch (err) {
     next(err);
   }

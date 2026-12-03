@@ -1,5 +1,6 @@
+import { pl } from '../i18n/pl';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Dumbbell, Footprints, Plus, SlidersHorizontal, Trash2, X, Zap } from 'lucide-react';
+import { Footprints, SlidersHorizontal } from 'lucide-react';
 
 type SyncProvider = 'STRAVA' | 'HEVY';
 
@@ -32,8 +33,8 @@ interface HevyPreset {
 const STRAVA_PRESETS: StravaPreset[] = [
   {
     id: 'run-5k',
-    label: 'Утренняя пробежка (5.4 км)',
-    name: 'Утренняя пробежка в парке',
+    label: pl.porannyBieg54Km,
+    name: pl.porannyBiegWParku,
     sportType: 'Run',
     minutes: '35',
     distanceKm: '5.4',
@@ -41,8 +42,8 @@ const STRAVA_PRESETS: StravaPreset[] = [
   },
   {
     id: 'run-intervals',
-    label: 'Интервальный бег (8 км)',
-    name: 'Интервальный бег на стадионе',
+    label: pl.biegInterwalowy8Km,
+    name: pl.interwalyNaStadionie,
     sportType: 'Run',
     minutes: '45',
     distanceKm: '8.0',
@@ -50,8 +51,8 @@ const STRAVA_PRESETS: StravaPreset[] = [
   },
   {
     id: 'ride-road',
-    label: 'Велозаезд (24 км)',
-    name: 'Велозаезд по шоссе',
+    label: pl.jazdaRowerem24Km,
+    name: pl.jazdaSzosowa,
     sportType: 'Ride',
     minutes: '60',
     distanceKm: '24.0',
@@ -59,8 +60,8 @@ const STRAVA_PRESETS: StravaPreset[] = [
   },
   {
     id: 'run-long',
-    label: 'Длинная пробежка (12.5 км)',
-    name: 'Длинная воскресная пробежка',
+    label: pl.dlugiBieg125Km,
+    name: pl.dlugiNiedzielnyBieg,
     sportType: 'Run',
     minutes: '75',
     distanceKm: '12.5',
@@ -69,73 +70,73 @@ const STRAVA_PRESETS: StravaPreset[] = [
 ];
 
 const POPULAR_EXERCISES = [
-  'Приседания со штангой',
-  'Жим штанги лёжа',
-  'Становая тяга',
-  'Тяга штанги в наклоне',
-  'Жим ногами',
-  'Тяга верхнего блока',
-  'Жим гантелей на наклонной',
-  'Армейский жим',
-  'Подтягивания',
-  'Отжимания на брусьях',
-  'Подъём штанги на бицепс',
-  'Разгибания на трицепс в блоке',
-  'Выпады с гантелями',
-  'Махи гантелями в стороны',
-  'Скручивания на пресс',
+  pl.przysiadZeSztanga,
+  pl.wyciskanieSztangiLezac,
+  pl.martwyCiag,
+  pl.wioslowanieSztanga,
+  pl.wypychanieNaSuwnicy,
+  pl.sciaganieDrazka,
+  pl.wyciskanieHantliNaLawceSkosnej,
+  pl.wyciskanieZolnierskie,
+  pl.podciaganie,
+  pl.pompkiNaPoreczach,
+  pl.uginanieRamionZeSztanga,
+  pl.prostowanieRamionNaWyciagu,
+  pl.wykrokiZHantlami,
+  pl.unoszenieHantliBokiem,
+  pl.spieciaBrzucha,
 ];
 
 const HEVY_PRESETS: HevyPreset[] = [
   {
     id: 'legs-back',
-    label: 'День ног и спины (4 упр.)',
-    title: 'День ног и спины',
+    label: pl.nogiIPlecy4Cwiczenia,
+    title: pl.nogiIPlecy,
     minutes: '60',
     estimatedKcal: '420',
     exercises: [
-      { exercise_name: 'Приседания со штангой', sets: '4', reps: '10', weight_kg: '80' },
-      { exercise_name: 'Жим ногами', sets: '3', reps: '12', weight_kg: '120' },
-      { exercise_name: 'Тяга штанги в наклоне', sets: '4', reps: '10', weight_kg: '60' },
-      { exercise_name: 'Подтягивания', sets: '3', reps: '8', weight_kg: '0' },
+      { exercise_name: pl.przysiadZeSztanga, sets: '4', reps: '10', weight_kg: '80' },
+      { exercise_name: pl.wypychanieNaSuwnicy, sets: '3', reps: '12', weight_kg: '120' },
+      { exercise_name: pl.wioslowanieSztanga, sets: '4', reps: '10', weight_kg: '60' },
+      { exercise_name: pl.podciaganie, sets: '3', reps: '8', weight_kg: '0' },
     ],
   },
   {
     id: 'push',
-    label: 'Грудь и трицепс / Push (4 упр.)',
-    title: 'Push: грудь, плечи, трицепс',
+    label: pl.klatkaPiersiowaITriceps4Cwiczenia,
+    title: pl.klatkaPiersiowaBarkiITriceps,
     minutes: '55',
     estimatedKcal: '380',
     exercises: [
-      { exercise_name: 'Жим штанги лёжа', sets: '4', reps: '8', weight_kg: '85' },
-      { exercise_name: 'Жим гантелей на наклонной', sets: '3', reps: '10', weight_kg: '26' },
-      { exercise_name: 'Отжимания на брусьях', sets: '3', reps: '12', weight_kg: '0' },
-      { exercise_name: 'Разгибания на трицепс в блоке', sets: '3', reps: '12', weight_kg: '25' },
+      { exercise_name: pl.wyciskanieSztangiLezac, sets: '4', reps: '8', weight_kg: '85' },
+      { exercise_name: pl.wyciskanieHantliNaLawceSkosnej, sets: '3', reps: '10', weight_kg: '26' },
+      { exercise_name: pl.pompkiNaPoreczach, sets: '3', reps: '12', weight_kg: '0' },
+      { exercise_name: pl.prostowanieRamionNaWyciagu, sets: '3', reps: '12', weight_kg: '25' },
     ],
   },
   {
     id: 'pull',
-    label: 'Спина и бицепс / Pull (4 упр.)',
-    title: 'Pull: спина и бицепс',
+    label: pl.plecyIBiceps4Cwiczenia,
+    title: pl.plecyIBiceps,
     minutes: '55',
     estimatedKcal: '390',
     exercises: [
-      { exercise_name: 'Становая тяга', sets: '3', reps: '6', weight_kg: '110' },
-      { exercise_name: 'Тяга верхнего блока', sets: '4', reps: '10', weight_kg: '55' },
-      { exercise_name: 'Тяга штанги в наклоне', sets: '3', reps: '10', weight_kg: '60' },
-      { exercise_name: 'Подъём штанги на бицепс', sets: '3', reps: '12', weight_kg: '30' },
+      { exercise_name: pl.martwyCiag, sets: '3', reps: '6', weight_kg: '110' },
+      { exercise_name: pl.sciaganieDrazka, sets: '4', reps: '10', weight_kg: '55' },
+      { exercise_name: pl.wioslowanieSztanga, sets: '3', reps: '10', weight_kg: '60' },
+      { exercise_name: pl.uginanieRamionZeSztanga, sets: '3', reps: '12', weight_kg: '30' },
     ],
   },
   {
     id: 'shoulders-core',
-    label: 'Плечи и корпус (3 упр.)',
-    title: 'Плечи и пресс',
+    label: pl.barkiITulow3Cwiczenia,
+    title: pl.barkiIBrzuch,
     minutes: '45',
     estimatedKcal: '310',
     exercises: [
-      { exercise_name: 'Армейский жим', sets: '4', reps: '8', weight_kg: '50' },
-      { exercise_name: 'Махи гантелями в стороны', sets: '4', reps: '15', weight_kg: '12' },
-      { exercise_name: 'Скручивания на пресс', sets: '3', reps: '20', weight_kg: '0' },
+      { exercise_name: pl.wyciskanieZolnierskie, sets: '4', reps: '8', weight_kg: '50' },
+      { exercise_name: pl.unoszenieHantliBokiem, sets: '4', reps: '15', weight_kg: '12' },
+      { exercise_name: pl.spieciaBrzucha, sets: '3', reps: '20', weight_kg: '0' },
     ],
   },
 ];
@@ -298,15 +299,15 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
 
   return (
     <>
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
-              Демонстрационные данные
+              {pl.daneDemonstracyjne}
             </p>
-            <h2 className="mt-0.5 text-lg font-bold text-white">Демо Strava / Hevy</h2>
+            <h2 className="mt-0.5 text-lg font-bold text-white">{pl.demonstracjaStravaHevy}</h2>
           </div>
-          <Zap className="h-5 w-5 text-emerald-400" />
+
         </div>
 
         {/* Переключатель провайдера */}
@@ -320,8 +321,8 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Dumbbell className="h-3.5 w-3.5" />
-            Hevy · демо
+
+            {pl.hevyDemonstracja}
           </button>
           <button
             type="button"
@@ -333,7 +334,7 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
             }`}
           >
             <Footprints className="h-3.5 w-3.5" />
-            Strava · демо
+            {pl.stravaDemonstracja}
           </button>
         </div>
 
@@ -341,11 +342,11 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
           {syncProvider === 'STRAVA' ? (
             <>
               <div>
-                <label className="mb-1 block text-xs text-slate-400">Готовый шаблон</label>
+                <label className="mb-1 block text-xs text-slate-400">{pl.gotowySzablon}</label>
                 <select
                   value={stravaPresetId}
                   onChange={(e) => applyStravaPreset(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                 >
                   {STRAVA_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -356,7 +357,7 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Тип</label>
+                  <label className="mb-1 block text-xs text-slate-400">{pl.rodzaj}</label>
                   <select
                     value={stravaSport}
                     onChange={(e) =>
@@ -366,15 +367,15 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                         e.target.value as 'Run' | 'Ride' | 'Cardio'
                       )
                     }
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                   >
-                    <option value="Run">Бег</option>
-                    <option value="Ride">Вело</option>
-                    <option value="Cardio">Кардио</option>
+                    <option value="Run">{pl.bieganie}</option>
+                    <option value="Ride">{pl.rower}</option>
+                    <option value="Cardio">{pl.kardio}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Мин</label>
+                  <label className="mb-1 block text-xs text-slate-400">{pl.minuty}</label>
                   <input
                     type="number"
                     min={1}
@@ -382,12 +383,12 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                     onChange={(e) =>
                       updateStravaFields(e.target.value, stravaDistanceKm, stravaSport)
                     }
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                     required
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Дист. (км)</label>
+                  <label className="mb-1 block text-xs text-slate-400">{pl.dystansKm}</label>
                   <input
                     type="number"
                     min={0}
@@ -396,26 +397,26 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                     onChange={(e) =>
                       updateStravaFields(stravaMinutes, e.target.value, stravaSport)
                     }
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                   />
                 </div>
               </div>
               <p className="text-xs text-slate-400">
-                Оценка расхода:{' '}
+                {pl.szacowaneSpalanie}{' '}
                 <span className="font-semibold text-amber-400">
-                  −{Math.round((Number(stravaKilojoules) || 0) * 0.239)} ккал
+                  −{Math.round((Number(stravaKilojoules) || 0) * 0.239)} {pl.kcal}
                 </span>{' '}
-                ({stravaKilojoules || 0} кДж)
+                ({stravaKilojoules || 0} {pl.kj}
               </p>
             </>
           ) : (
             <>
               <div>
-                <label className="mb-1 block text-xs text-slate-400">Готовый шаблон тренировки</label>
+                <label className="mb-1 block text-xs text-slate-400">{pl.szablonTreningu}</label>
                 <select
                   value={hevyPresetId}
                   onChange={(e) => applyHevyPreset(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                 >
                   {HEVY_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -428,10 +429,10 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
               <div className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3">
                 <div className="mb-2 flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-300">
-                    Упражнения ({hevyExercises.length})
+                    {pl.cwiczenia}{hevyExercises.length})
                   </span>
                   <span className="text-slate-400">
-                    {hevyMinutes} мин · ~{hevyEstimatedKcal} ккал
+                    {hevyMinutes} {pl.min}{hevyEstimatedKcal} {pl.kcal}
                   </span>
                 </div>
                 <div className="max-h-28 space-y-1 overflow-y-auto text-xs text-slate-400">
@@ -439,7 +440,7 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                     <div key={i} className="flex items-center justify-between gap-2">
                       <span className="truncate text-slate-200">{ex.exercise_name}</span>
                       <span className="shrink-0 font-mono text-slate-400">
-                        {ex.sets}×{ex.reps} · {ex.weight_kg}кг
+                        {ex.sets}×{ex.reps} · {ex.weight_kg}{pl.kilograms}
                       </span>
                     </div>
                   ))}
@@ -455,15 +456,15 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              Настроить
+              {pl.dostosuj}
             </button>
             <button
               type="submit"
               disabled={syncing}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-white disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-[#090A0D] transition hover:bg-white disabled:opacity-60"
             >
-              <Zap className="h-4 w-4" />
-              {syncing ? 'Синхронизация...' : `Добавить демо-тренировку ${syncProvider}`}
+
+              {syncing ? pl.synchronizacjaLabel : `${pl.dodajTreningDemonstracyjny}${syncProvider}`}
             </button>
           </div>
         </form>
@@ -476,18 +477,18 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="relative z-50 max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+            className="relative z-50 max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
-                  Конструктор импорта · {syncProvider}
+                  {pl.konfiguracjaImportu} {syncProvider}
                 </p>
                 <h3 className="mt-0.5 text-lg font-bold text-white">
                   {syncProvider === 'HEVY'
-                    ? 'Выбор упражнений, подходов и весов'
-                    : 'Настройка активности Strava'}
+                    ? pl.cwiczeniaSerieIObciazenia
+                    : pl.konfiguracjaAktywnosciStrava}
                 </h3>
               </div>
               <button
@@ -495,7 +496,7 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                 onClick={() => setModalOpen(false)}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
               >
-                <X className="h-5 w-5" />
+                <span>{pl.close}</span>
               </button>
             </div>
 
@@ -503,18 +504,18 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
               {syncProvider === 'STRAVA' ? (
                 <>
                   <div>
-                    <label className="mb-1 block text-xs text-slate-400">Название активности</label>
+                    <label className="mb-1 block text-xs text-slate-400">{pl.nazwaAktywnosci}</label>
                     <input
                       type="text"
                       value={stravaName}
                       onChange={(e) => setStravaName(e.target.value)}
-                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                       required
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <div>
-                      <label className="mb-1 block text-xs text-slate-400">Тип</label>
+                      <label className="mb-1 block text-xs text-slate-400">{pl.rodzaj}</label>
                       <select
                         value={stravaSport}
                         onChange={(e) =>
@@ -524,15 +525,15 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                             e.target.value as 'Run' | 'Ride' | 'Cardio'
                           )
                         }
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                       >
-                        <option value="Run">Бег (Run)</option>
-                        <option value="Ride">Вело (Ride)</option>
-                        <option value="Cardio">Кардио</option>
+                        <option value="Run">{pl.bieganie}</option>
+                        <option value="Ride">{pl.rower}</option>
+                        <option value="Cardio">{pl.kardio}</option>
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs text-slate-400">Время (мин)</label>
+                      <label className="mb-1 block text-xs text-slate-400">{pl.czasMin}</label>
                       <input
                         type="number"
                         min={1}
@@ -540,12 +541,12 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                         onChange={(e) =>
                           updateStravaFields(e.target.value, stravaDistanceKm, stravaSport)
                         }
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                         required
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs text-slate-400">Дистанция (км)</label>
+                      <label className="mb-1 block text-xs text-slate-400">{pl.dystansKm}</label>
                       <input
                         type="number"
                         min={0}
@@ -554,12 +555,12 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                         onChange={(e) =>
                           updateStravaFields(stravaMinutes, e.target.value, stravaSport)
                         }
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                       />
                     </div>
                     <div>
                       <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
-                        <span>кДж (опц.)</span>
+                        <span>{pl.kjOpcjonalnie}</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -570,12 +571,12 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                           }}
                           className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition ${
                             stravaManualKj
-                              ? 'bg-slate-800 text-emerald-400 hover:bg-slate-700'
-                              : 'bg-emerald-500/15 text-emerald-300'
+                              ? 'bg-slate-800 text-sky-400 hover:bg-slate-700'
+                              : 'bg-sky-500/15 text-sky-300'
                           }`}
-                          title="Пересчитать кДж автоматически"
+                          title={pl.obliczKJAutomatycznie}
                         >
-                          Авто
+                          {pl.automatycznie}
                         </button>
                       </div>
                       <input
@@ -586,7 +587,7 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                           setStravaManualKj(true);
                           setStravaKilojoules(e.target.value);
                         }}
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -595,11 +596,11 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                 <>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="sm:col-span-1">
-                      <label className="mb-1 block text-xs text-slate-400">Шаблон</label>
+                      <label className="mb-1 block text-xs text-slate-400">{pl.szablon}</label>
                       <select
                         value={hevyPresetId}
                         onChange={(e) => applyHevyPreset(e.target.value)}
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                       >
                         {HEVY_PRESETS.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -609,12 +610,12 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                       </select>
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="mb-1 block text-xs text-slate-400">Название тренировки</label>
+                      <label className="mb-1 block text-xs text-slate-400">{pl.nazwaTreningu}</label>
                       <input
                         type="text"
                         value={hevyTitle}
                         onChange={(e) => setHevyTitle(e.target.value)}
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                         required
                       />
                     </div>
@@ -622,7 +623,7 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="mb-1 block text-xs text-slate-400">Длительность (мин)</label>
+                      <label className="mb-1 block text-xs text-slate-400">{pl.czasTrwaniaMin}</label>
                       <input
                         type="number"
                         min={1}
@@ -636,13 +637,13 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                             );
                           }
                         }}
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                         required
                       />
                     </div>
                     <div>
                       <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
-                        <span>Сожжено ккал</span>
+                        <span>{pl.spaloneKcal}</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -653,12 +654,12 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                           }}
                           className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition ${
                             hevyManualKcal
-                              ? 'bg-slate-800 text-emerald-400 hover:bg-slate-700'
-                              : 'bg-emerald-500/15 text-emerald-300'
+                              ? 'bg-slate-800 text-sky-400 hover:bg-slate-700'
+                              : 'bg-sky-500/15 text-sky-300'
                           }`}
-                          title="Пересчитать калории автоматически"
+                          title={pl.obliczEnergieAutomatycznie}
                         >
-                          Авто
+                          {pl.automatycznie}
                         </button>
                       </div>
                       <input
@@ -669,7 +670,7 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                           setHevyManualKcal(true);
                           setHevyEstimatedKcal(e.target.value);
                         }}
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                         required
                       />
                     </div>
@@ -678,15 +679,15 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                   <div>
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-xs font-medium text-slate-300">
-                        Упражнения ({hevyExercises.length})
+                        {pl.cwiczenia}{hevyExercises.length})
                       </span>
                       <button
                         type="button"
                         onClick={addExercise}
                         className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
                       >
-                        <Plus className="h-3.5 w-3.5" />
-                        Добавить упражнение
+
+                        {pl.dodajCwiczenie}
                       </button>
                     </div>
 
@@ -704,49 +705,49 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                         >
                           <div className="col-span-12 sm:col-span-5">
                             <label className="mb-1 block text-[11px] text-slate-400">
-                              Упражнение (выберите или введите)
+                              {pl.wybierzLubWpiszCwiczenie}
                             </label>
                             <input
                               type="text"
                               list="popular-exercises-list"
                               value={ex.exercise_name}
                               onChange={(e) => updateExercise(idx, 'exercise_name', e.target.value)}
-                              placeholder="Например, Жим штанги лёжа"
-                              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                              placeholder={pl.naPrzykladWyciskanieSztangi}
+                              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                               required
                             />
                           </div>
                           <div className="col-span-4 sm:col-span-2">
-                            <label className="mb-1 block text-[11px] text-slate-400">Подходы</label>
+                            <label className="mb-1 block text-[11px] text-slate-400">{pl.serie}</label>
                             <input
                               type="number"
                               min={1}
                               value={ex.sets}
                               onChange={(e) => updateExercise(idx, 'sets', e.target.value)}
-                              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                               required
                             />
                           </div>
                           <div className="col-span-4 sm:col-span-2">
-                            <label className="mb-1 block text-[11px] text-slate-400">Повторы</label>
+                            <label className="mb-1 block text-[11px] text-slate-400">{pl.powtorzenia}</label>
                             <input
                               type="number"
                               min={1}
                               value={ex.reps}
                               onChange={(e) => updateExercise(idx, 'reps', e.target.value)}
-                              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                               required
                             />
                           </div>
                           <div className="col-span-3 sm:col-span-2">
-                            <label className="mb-1 block text-[11px] text-slate-400">Вес (кг)</label>
+                            <label className="mb-1 block text-[11px] text-slate-400">{pl.masaCialaKg}</label>
                             <input
                               type="number"
                               min={0}
                               step="0.5"
                               value={ex.weight_kg}
                               onChange={(e) => updateExercise(idx, 'weight_kg', e.target.value)}
-                              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                             />
                           </div>
                           <div className="col-span-1 flex justify-end">
@@ -754,9 +755,9 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                               type="button"
                               onClick={() => removeExercise(idx)}
                               className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/15 hover:text-rose-400"
-                              title="Удалить упражнение"
+                              title={pl.usunCwiczenie}
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <span>{pl.remove}</span>
                             </button>
                           </div>
                         </div>
@@ -772,15 +773,15 @@ export function WorkoutSyncForm({ onSync, syncing }: WorkoutSyncFormProps) {
                   onClick={() => setModalOpen(false)}
                   className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
                 >
-                  Отмена
+                  {pl.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={syncing}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-xl bg-action px-4 py-2 text-sm font-semibold text-[#090A0D] transition hover:bg-white disabled:opacity-60"
                 >
-                  <Zap className="h-4 w-4" />
-                  {syncing ? 'Импорт...' : `Добавить демо-тренировку ${syncProvider}`}
+
+                  {syncing ? pl.importowanie : `${pl.dodajTreningDemonstracyjny}${syncProvider}`}
                 </button>
               </div>
             </form>

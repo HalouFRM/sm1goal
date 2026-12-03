@@ -1,19 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { pl } from '../i18n/pl';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiFetch, clearToken, getToken, setToken } from '../api/client';
+import { AuthContext } from './authState';
 import type { UserProfile } from '../types';
-
-interface AuthContextValue {
-  user: UserProfile | null;
-  loading: boolean;
-  profileError: string;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, fullName: string) => Promise<void>;
-  logout: () => void;
-  refreshProfile: () => Promise<void>;
-  updateUser: (user: UserProfile) => void;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -26,13 +15,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async () => {
     const requestId = ++profileRequest.current;
     const token = getToken();
-    setProfileError('');
     try {
       const profile = await apiFetch<UserProfile>('/users/me');
-      if (requestId === profileRequest.current && token === getToken()) setUser(profile);
+      if (requestId === profileRequest.current && token === getToken()) { setUser(profile); setProfileError(''); }
     } catch (err) {
       if (requestId === profileRequest.current && token === getToken()) {
-        setProfileError('Не удалось загрузить профиль. Проверьте соединение и повторите запрос.');
+        setProfileError(pl.nieUdaloSieZaladowacProfiluSprawdzPolaczenieISprobujPonownie);
       }
       throw err;
     }
@@ -41,17 +29,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!getToken()) {
-      setLoading(false);
       return;
     }
 
     let active = true;
     refreshProfile()
-      .catch(() => {
-        if (active) {
-          setUser(null);
-        }
-      })
+      .catch(() => {})
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -103,10 +86,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
 }

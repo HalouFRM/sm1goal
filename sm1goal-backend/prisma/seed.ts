@@ -4,9 +4,11 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7351042)`;
   const passwordHash = await bcrypt.hash('Demo123!', 10);
 
-  const user = await prisma.users.upsert({
+  const user = await tx.users.upsert({
     where: { email: 'demo@sm1goal.com' },
     update: {},
     create: {
@@ -39,17 +41,17 @@ async function main() {
 
   const products = [];
   for (const p of productsData) {
-    const existing = await prisma.food_products.findFirst({ where: { name: p.name } });
+    const existing = await tx.food_products.findFirst({ where: { name: p.name } });
     if (existing) {
       products.push(existing);
     } else {
-      products.push(await prisma.food_products.create({ data: p }));
+      products.push(await tx.food_products.create({ data: p }));
     }
   }
 
-  const existingWorkouts = await prisma.workouts.count({ where: { user_id: user.id } });
+  const existingWorkouts = await tx.workouts.count({ where: { user_id: user.id } });
   if (existingWorkouts === 0) {
-    await prisma.workouts.create({
+    await tx.workouts.create({
       data: {
         user_id: user.id,
         title: 'Утренняя пробежка в парке',
@@ -62,7 +64,7 @@ async function main() {
       },
     });
 
-    await prisma.workouts.create({
+    await tx.workouts.create({
       data: {
         user_id: user.id,
         title: 'День ног и спины',
@@ -82,7 +84,7 @@ async function main() {
       },
     });
 
-    await prisma.workouts.create({
+    await tx.workouts.create({
       data: {
         user_id: user.id,
         title: 'HIIT кардио сессия',
@@ -94,7 +96,7 @@ async function main() {
     });
   }
 
-  const existingMeals = await prisma.meals.count({ where: { user_id: user.id } });
+  const existingMeals = await tx.meals.count({ where: { user_id: user.id } });
   if (existingMeals === 0) {
     const chicken = products[0];
     const rice = products[1];
@@ -102,7 +104,7 @@ async function main() {
     const banana = products[5];
     const oatmeal = products[6];
 
-    await prisma.meals.createMany({
+    await tx.meals.createMany({
       data: [
         { user_id: user.id, product_id: oatmeal.id, grams: 250, meal_type: 'Завтрак', consumed_at: new Date() },
         { user_id: user.id, product_id: banana.id, grams: 120, meal_type: 'Завтрак', consumed_at: new Date() },
@@ -113,9 +115,10 @@ async function main() {
     });
   }
 
-  console.log('✅ Seed completed! Demo user: demo@sm1goal.com / Demo123!');
+  console.log('Seed completed.');
+  }, { timeout: 30000 });
 }
 
 main()
-  .catch(console.error)
+  .catch((error) => { console.error('Seed failed:', error instanceof Error ? error.name : 'UnknownError'); process.exitCode = 1; })
   .finally(() => prisma.$disconnect());

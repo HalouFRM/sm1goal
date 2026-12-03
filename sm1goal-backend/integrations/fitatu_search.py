@@ -1,11 +1,31 @@
 """Read-only Fitatu catalog bridge. The backend owns the Fitatu session."""
 import json
 import sys
+import os
+import hashlib
+import tempfile
+from pathlib import Path
 
 from fitatu_api import FitatuApiClient
 
 query = json.load(sys.stdin)["query"]
-with FitatuApiClient.from_session(timeout_seconds=4) as client:
+# Preserve refreshed tokens across searches within this server instance.
+# Only the server process can read the temporary session directory.
+inline = os.environ.get("FITATU_SESSION_JSON")
+session_path = None
+if inline:
+    session_directory = Path(tempfile.gettempdir()) / f"sm1goal-fitatu-{os.getuid()}"
+    session_directory.mkdir(mode=0o700, exist_ok=True)
+    session_path = session_directory / (hashlib.sha256(inline.encode()).hexdigest() + ".json")
+    try:
+        descriptor = os.open(session_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        pass
+    else:
+        with os.fdopen(descriptor, "w") as session_file:
+            json.dump(json.loads(inline), session_file)
+
+with FitatuApiClient.from_session(session_path, timeout_seconds=4) as client:
     hits = client.search_food(query, locale="pl_PL", limit=5)
     products = []
     for hit in hits:

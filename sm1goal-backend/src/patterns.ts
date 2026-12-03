@@ -34,9 +34,13 @@ function buildNutritionTargets(
   fatPerKg: number
 ): DailyNutritionTargets {
   const safeCalories = Math.max(1200, Math.round(calories));
-  const protein = Math.max(50, Math.round(weightKg * proteinPerKg));
-  const fat = Math.max(30, Math.round(weightKg * fatPerKg));
-  const remainingKcal = Math.max(200, safeCalories - protein * 4 - fat * 9);
+  const desiredProtein = Math.max(50, Math.round(weightKg * proteinPerKg));
+  const desiredFat = Math.max(30, Math.round(weightKg * fatPerKg));
+  const availableKcal = safeCalories - 200;
+  const scale = Math.min(1, availableKcal / (desiredProtein * 4 + desiredFat * 9));
+  const protein = Math.floor(desiredProtein * scale);
+  const fat = Math.floor(desiredFat * scale);
+  const remainingKcal = safeCalories - protein * 4 - fat * 9;
   const carbs = Math.round(remainingKcal / 4);
   return { calories: safeCalories, protein, fat, carbs };
 }

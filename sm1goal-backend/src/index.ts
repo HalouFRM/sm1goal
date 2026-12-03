@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import exercisesRouter from './routes/exercises';
+import statisticsRouter from './routes/statistics';
 import adminRouter from './routes/admin';
 import authRouter from './routes/auth';
 import usersRouter from './routes/users';
@@ -25,12 +27,14 @@ app.use(
     origin: allowedOrigins,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
 
+app.use('/api/statistics', statisticsRouter);
+app.use('/api/exercises', exercisesRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);

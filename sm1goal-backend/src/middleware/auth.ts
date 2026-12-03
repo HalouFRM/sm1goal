@@ -15,13 +15,13 @@ declare global {
 export async function authMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Требуется авторизация' });
+    res.status(401).json({ error: 'Wymagane logowanie' });
     return;
   }
 
   const token = authHeader.slice(7).trim();
   if (!token) {
-    res.status(401).json({ error: 'Требуется авторизация' });
+    res.status(401).json({ error: 'Wymagane logowanie' });
     return;
   }
 
@@ -34,7 +34,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   try {
     const decoded = jwt.verify(token, secret) as { userId?: string };
     if (!decoded.userId) {
-      res.status(401).json({ error: 'Недействительный токен' });
+      res.status(401).json({ error: 'Nieprawidłowy token' });
       return;
     }
     const user = await prisma.users.findUnique({
@@ -42,11 +42,11 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       select: { id: true, role: true, isBlocked: true },
     });
     if (!user) {
-      res.status(401).json({ error: 'Сессия недействительна' });
+      res.status(401).json({ error: 'Sesja jest nieważna' });
       return;
     }
     if (user.isBlocked) {
-      res.status(403).json({ error: 'Аккаунт заблокирован' });
+      res.status(403).json({ error: 'Konto jest zablokowane' });
       return;
     }
     req.userRole = user.role;

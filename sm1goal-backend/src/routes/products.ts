@@ -1,6 +1,7 @@
+import { pagination } from '../lib/pagination';
 import { Router } from 'express';
 import { z } from 'zod';
-import { searchFitatuCatalog } from '../lib/fitatuCatalog';
+import { searchFitatuCatalog, isCatalogFresh } from '../lib/fitatuCatalog';
 import prisma from '../lib/prisma';
 import { authMiddleware } from '../middleware/auth';
 import { createProductSchema } from '../validation/schemas';
@@ -11,6 +12,7 @@ router.get('/', async (req, res, next) => {
   try {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const products = await prisma.food_products.findMany({
+      ...pagination(req.query),
       where: q ? { name: { contains: q, mode: 'insensitive' } } : undefined,
       orderBy: { name: 'asc' },
     });
@@ -31,7 +33,13 @@ router.get('/fitatu', authMiddleware, async (req, res, next) => {
       orderBy: { name: 'asc' },
       take: 10,
     });
-    res.json(cached.length ? cached : await searchFitatuCatalog(q));
+    if (cached.length) {
+      if (!isCatalogFresh(q)) void searchFitatuCatalog(q).catch(() => {});
+      res.set('X-Catalog-Source', 'cache');
+      res.json(cached);
+      return;
+    }
+    res.json(await searchFitatuCatalog(q));
   } catch (err) {
     next(err);
   }

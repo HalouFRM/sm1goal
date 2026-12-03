@@ -4,7 +4,7 @@ import { HttpError } from '../middleware/errorHandler';
 const dateQuerySchema = z.object({
   date: z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Дата должна быть в формате YYYY-MM-DD')
+.pipe(z.iso.date())
     .optional(),
   tzOffset: z.coerce.number().int().min(-840).max(840).optional(),
 });
@@ -26,8 +26,8 @@ export function parseDayRange(query: Record<string, unknown>): DateRange | undef
     }).parse(query);
     const gte = new Date(from);
     const lt = new Date(to);
-    if (lt <= gte || lt.getTime() - gte.getTime() > 32 * 86400000) {
-      throw new HttpError(400, 'Выберите период не более 31 дня');
+    if (lt <= gte || lt.getTime() - gte.getTime() > 31 * 86400000 + 2 * 3600000) {
+      throw new HttpError(400, 'Wybierz okres nie dłuższy niż 31 dni');
     }
     return { gte, lt };
   }

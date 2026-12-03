@@ -1,3 +1,4 @@
+import { pl } from './i18n/pl';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
@@ -11,6 +12,6 @@ createRoot(document.getElementById('root')!).render(
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.register('/sw.js').catch(() => {
-    console.warn('Не удалось зарегистрировать service worker');
+    console.warn(pl.nieUdaloSieZarejestrowacObslugiOffline);
   });
 }

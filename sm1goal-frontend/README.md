@@ -1,32 +1,39 @@
-# React + TypeScript + Vite
+# SM1GOAL
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Dziennik treningów i odżywiania z panelem administratora, katalogiem Fitatu i obsługą PWA. Interfejs jest dostępny w języku polskim.
 
-Currently, two official plugins are available:
+## Uruchomienie lokalne
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Z katalogu głównego repozytorium:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm --prefix sm1goal-backend ci
+npm --prefix sm1goal-frontend ci
+npm --prefix sm1goal-backend run build
+npm --prefix sm1goal-backend run dev
+npm --prefix sm1goal-frontend run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Backend wymaga `DATABASE_URL`, `DIRECT_URL` oraz `JWT_SECRET`. Lokalny frontend używa `VITE_API_BASE_URL=http://localhost:3001/api`. Konfigurację CORS określa `CORS_ORIGINS`.
+
+## Baza i testy
+
+```sh
+cd sm1goal-backend
+npx prisma migrate deploy
+npm test
+```
+
+Integracyjne testy zapisujące dane należy uruchamiać z oboma adresami połączenia skierowanymi na schemat `test`. `migrate deploy` stosuje migracje w schemacie wskazanym przez konfigurację procesu. Migracja `20261203010000_exercise_catalog_routes` dodaje katalog ćwiczeń i punkty GPS treningów.
+
+## Katalogi i GPS
+
+- Fitatu wymaga Pythona 3.11+, zależności `integrations/requirements.txt`, `FITATU_CATALOG_ENABLED=true` oraz sesji serwerowej. W produkcji używane jest `FITATU_SESSION_JSON`, a `FITATU_PYTHON` wskazuje interpreter. Odświeżane tokeny są zachowywane w prywatnym katalogu tymczasowym instancji. Po odtworzeniu instancji źródłem sesji ponownie jest konfiguracja hostingu.
+- Ćwiczenia są pobierane przez backend z [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) i buforowane w PostgreSQL. Nazwy źródłowe są angielskie, filtry grup mięśniowych i obsługa interfejsu — polskie. Zestaw startowy można dostosować w formularzu treningu.
+- Zapis GPS uruchamia użytkownik w formularzu biegu. Wymaga HTTPS lub localhost i zgody na geolokalizację. Aplikację należy pozostawić na ekranie. Backend wylicza dystans metodą haversine oraz tempo na podstawie czasu punktów. Podgląd pokazuje kształt trasy. Wpisanie parametrów ręcznie pozostaje dostępne przy utracie GPS.
+
+## Wdrożenie
+
+Backend jest budowany z `sm1goal-backend/Dockerfile`. Obraz zawiera Node.js, Python, klienta Prisma i katalog `integrations`. Frontend buduje się przez `npm run build`, a wynikiem jest `dist`. Na hostingu statycznym wymagane jest przekierowanie tras SPA do `index.html`.
+
+PWA korzysta z HTTPS, polskiego manifestu i strony offline. Service worker buforuje stronę offline. Instalację oraz zachowanie GPS po wygaszeniu ekranu należy sprawdzić na docelowych urządzeniach.

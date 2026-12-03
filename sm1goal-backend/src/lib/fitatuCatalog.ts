@@ -13,11 +13,38 @@ const product = z.object({
   carbs_per_100g: z.number().min(0).max(999.99),
 });
 
-const unavailable = 'Не удалось получить данные из внешнего каталога. Можно ввести данные вручную.';
-let inFlight: Promise<unknown> | undefined;
+const unavailable = 'Nie udało się pobrać danych z zewnętrznej bazy. Możesz wprowadzić dane ręcznie.';
+const inFlight = new Map<string, Promise<Awaited<ReturnType<typeof fetchCatalog>>>>();
+const refreshed = new Map<string, number>();
+let queue: Promise<unknown> = Promise.resolve();
+let pending = 0;
+
+export function isCatalogFresh(query: string): boolean {
+  return Date.now() - (refreshed.get(query.trim().toLowerCase()) ?? 0) < 15 * 60 * 1000;
+}
 
 export async function searchFitatuCatalog(query: string) {
-  if (process.env.FITATU_CATALOG_ENABLED !== 'true' || inFlight) {
+  const key = query.trim().toLowerCase();
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+  if (pending >= 4) throw new HttpError(429, 'Zbyt wiele zapytań. Spróbuj ponownie za chwilę.');
+  pending++;
+  const task = queue.then(() => fetchCatalog(query));
+  queue = task.catch(() => {});
+  inFlight.set(key, task);
+  try {
+    const result = await task;
+    if (refreshed.size >= 500) refreshed.delete(refreshed.keys().next().value!);
+    refreshed.set(key, Date.now());
+    return result;
+  } finally {
+    pending--;
+    inFlight.delete(key);
+  }
+}
+
+async function fetchCatalog(query: string) {
+  if (process.env.FITATU_CATALOG_ENABLED !== 'true') {
     throw new HttpError(503, unavailable);
   }
 
@@ -32,7 +59,6 @@ export async function searchFitatuCatalog(query: string) {
     child.stdin?.end(JSON.stringify({ query }));
   });
 
-  inFlight = search;
   let externalProducts: z.infer<typeof product>[];
   try {
     const rows = z.array(z.unknown()).max(5).parse(JSON.parse(await search));
@@ -43,8 +69,6 @@ export async function searchFitatuCatalog(query: string) {
     if (rows.length && !externalProducts.length) throw new Error('Unsupported Fitatu response');
   } catch {
     throw new HttpError(503, unavailable);
-  } finally {
-    inFlight = undefined;
   }
 
   return prisma.$transaction(externalProducts.map((data) => prisma.food_products.upsert({

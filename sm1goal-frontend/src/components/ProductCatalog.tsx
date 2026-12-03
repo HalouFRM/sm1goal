@@ -1,8 +1,9 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Apple, Plus, Search, X } from 'lucide-react';
+import { pl } from '../i18n/pl';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+
 import { apiFetch } from '../api/client';
 import { toNum, type FoodProduct } from '../types';
-import { useToast } from './Toast';
+import { useToast } from './toastState';
 
 interface ProductCatalogProps {
   products: FoodProduct[];
@@ -12,6 +13,25 @@ interface ProductCatalogProps {
 export function ProductCatalog({ products, onProductCreated }: ProductCatalogProps) {
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
+  const [remoteProducts, setRemoteProducts] = useState<FoodProduct[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const rows = await apiFetch<FoodProduct[]>(`/products?${new URLSearchParams({ q: search.trim(), limit: '100' })}`, { signal: controller.signal });
+        if (!controller.signal.aborted) { setRemoteProducts(rows); setHasMore(rows.length === 100); setSearchError(''); }
+      } catch (error) { if (!controller.signal.aborted) setSearchError(error instanceof Error ? error.message : pl.brakPolaczeniaZSerweremSprawdzSiecISprobujPonownie); }
+    }, 350);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [search, products]);
+  const loadMore = async () => {
+    try {
+      const rows = await apiFetch<FoodProduct[]>(`/products?${new URLSearchParams({ q: search.trim(), limit: '100', offset: String(remoteProducts?.length ?? products.length) })}`);
+      setRemoteProducts((current) => [...(current ?? products), ...rows]); setHasMore(rows.length === 100);
+    } catch (error) { setSearchError(error instanceof Error ? error.message : pl.brakPolaczeniaZSerweremSprawdzSiecISprobujPonownie); }
+  };
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -23,9 +43,10 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((p) => p.name.toLowerCase().includes(q));
-  }, [products, search]);
+    const available = remoteProducts ?? products;
+    if (!q) return available;
+    return available.filter((p) => p.name.toLowerCase().includes(q));
+  }, [products, search, remoteProducts]);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -41,7 +62,7 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
           carbs_per_100g: Number(carbs),
         }),
       });
-      showToast('success', `Продукт «${name.trim()}» добавлен в каталог`);
+      showToast('success', `${pl.produkt}${name.trim()}${pl.dodanyDoBazy}`);
       setName('');
       setKcal('');
       setProtein('');
@@ -50,21 +71,21 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
       setShowForm(false);
       await onProductCreated();
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Ошибка добавления продукта');
+      showToast('error', err instanceof Error ? err.message : pl.nieUdaloSieDodacProduktu);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
-            Каталог продуктов
+            {pl.bazaProduktow}
           </p>
           <h2 className="mt-0.5 text-lg font-bold text-white">
-            Каталог продуктов ({products.length})
+            {pl.bazaProduktowLabel}{products.length})
           </h2>
         </div>
 
@@ -74,10 +95,10 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
             onClick={() => setShowForm((prev) => !prev)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800"
           >
-            {showForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-            {showForm ? 'Отмена' : 'Новый продукт'}
+
+            {showForm ? pl.cancel : pl.nowyProdukt}
           </button>
-          <Apple className="h-5 w-5 text-rose-400" />
+
         </div>
       </div>
 
@@ -90,8 +111,8 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Название продукта"
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            placeholder={pl.nazwaProduktu}
+            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
             required
           />
           <div className="grid grid-cols-4 gap-2">
@@ -101,8 +122,8 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
               step="0.1"
               value={kcal}
               onChange={(e) => setKcal(e.target.value)}
-              placeholder="Ккал"
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              placeholder={pl.kcal}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               required
             />
             <input
@@ -111,8 +132,8 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
               step="0.1"
               value={protein}
               onChange={(e) => setProtein(e.target.value)}
-              placeholder="Белки"
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              placeholder={pl.protein}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               required
             />
             <input
@@ -121,8 +142,8 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
               step="0.1"
               value={fat}
               onChange={(e) => setFat(e.target.value)}
-              placeholder="Жиры"
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              placeholder={pl.fat}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               required
             />
             <input
@@ -131,35 +152,35 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
               step="0.1"
               value={carbs}
               onChange={(e) => setCarbs(e.target.value)}
-              placeholder="Углев."
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              placeholder={pl.carbs}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               required
             />
           </div>
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            className="w-full rounded-xl bg-action px-3 py-2 text-xs font-semibold text-[#090A0D] transition hover:bg-white disabled:opacity-60"
           >
-            {submitting ? 'Сохранение...' : 'Сохранить продукт (на 100 г)'}
+            {submitting ? pl.zapisywanie : pl.zapiszProduktNa100G}
           </button>
         </form>
       )}
 
       <div className="relative mt-4">
-        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Поиск продукта..."
-          className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pr-3 pl-9 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+          placeholder={pl.szukajProduktu}
+          className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pr-3 pl-9 text-sm text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
         />
       </div>
 
       {filteredProducts.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-slate-800 p-8 text-center text-sm text-slate-400">
-          Продукты не найдены.
+          {pl.nieZnalezionoProduktow}
         </div>
       ) : (
         <div className="mt-4 max-h-72 space-y-2 overflow-y-auto pr-1">
@@ -178,17 +199,19 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
                   )}
                 </div>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  На 100 г: Б {toNum(product.protein_per_100g)}г · Ж{' '}
-                  {toNum(product.fat_per_100g)}г · У {toNum(product.carbs_per_100g)}г
+                  {pl.na100GB} {toNum(product.protein_per_100g)}{pl.gTLabel}{' '}
+                  {toNum(product.fat_per_100g)}{pl.gWLabel} {toNum(product.carbs_per_100g)}{pl.grams}
                 </p>
               </div>
               <span className="shrink-0 rounded-lg bg-slate-800/80 px-2.5 py-1 text-xs font-semibold text-slate-200">
-                {toNum(product.kcal_per_100g)} ккал
+                {toNum(product.kcal_per_100g)} {pl.kcal}
               </span>
             </div>
           ))}
         </div>
       )}
+      {searchError && <p role="status" className="text-sm text-rose-400">{searchError}</p>}
+      {hasMore && <button type="button" className="portion-chip mt-3" onClick={() => void loadMore()}>{pl.loadMore}</button>}
     </div>
   );
 }

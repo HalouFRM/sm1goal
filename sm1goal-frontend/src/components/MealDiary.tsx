@@ -1,4 +1,5 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { pl, mealLabels } from '../i18n/pl';
+
 import { formatDateTime, toNum, type Meal } from '../types';
 
 interface MealDiaryProps {
@@ -10,29 +11,29 @@ interface MealDiaryProps {
 
 export function MealDiary({ meals, onDelete, onAdd, onEdit }: MealDiaryProps) {
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
-            Дневник питания
+            {pl.dziennikZywieniowy}
           </p>
           <h2 className="mt-0.5 text-lg font-bold text-white">
-            Приёмы пищи ({meals.length})
+            {pl.posilki}{meals.length})
           </h2>
         </div>
         <button
           type="button"
           onClick={onAdd}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-action px-3 py-2 text-xs font-semibold text-[#090A0D] transition hover:bg-white"
         >
-          <Plus className="h-4 w-4" />
-          Добавить
+
+          {pl.add}
         </button>
       </div>
 
       {meals.length === 0 ? (
         <div className="mt-6 rounded-xl border border-dashed border-slate-800 p-8 text-center text-sm text-slate-400">
-          Записей о приёмах пищи пока нет. Нажмите «Добавить», чтобы записать приём пищи.
+          {pl.brakPosilkowWybierzDodajAbyZapisacPierwszyPosilek}
         </div>
       ) : (
         <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">
@@ -50,34 +51,34 @@ export function MealDiary({ meals, onDelete, onAdd, onEdit }: MealDiaryProps) {
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                      {meal.meal_type}
+                    <span className="rounded-md bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+                      {mealLabels[meal.meal_type] ?? meal.meal_type}
                     </span>
                     <p className="font-semibold text-white">{meal.food_products.name}</p>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    {toNum(meal.grams)} г · Б {protein}г / Ж {fat}г / У {carbs}г ·{' '}
+                    {toNum(meal.grams)} {pl.gB} {protein}{pl.gT} {fat}{pl.gW} {carbs} {pl.grams} ·{' '}
                     {formatDateTime(meal.consumed_at)}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <p className="shrink-0 text-sm font-bold text-emerald-400">{kcal} ккал</p>
+                  <p className="shrink-0 text-sm font-bold text-sky-400">{kcal} {pl.kcal}</p>
                   <button
                     type="button"
                     onClick={() => onEdit(meal)}
                     className="rounded-lg p-1.5 text-slate-400"
-                    title="Редактировать запись"
+                    title={pl.edytujWpis}
                   >
-                    <Pencil className="h-4 w-4" />
+                    <span>{pl.edit}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onDelete(meal.id)}
                     className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
-                    title="Удалить запись"
+                    title={pl.usunWpis}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <span>{pl.remove}</span>
                   </button>
                 </div>
               </div>

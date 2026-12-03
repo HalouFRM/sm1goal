@@ -1,6 +1,8 @@
+import { LoadingFeedback } from './LoadingFeedback';
+import { pl } from '../i18n/pl';
 import { Navigate, Outlet } from 'react-router-dom';
-import { Activity } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+
+import { useAuth } from '../context/authState';
 
 export function ProtectedRoute() {
   const { user, loading, profileError, refreshProfile } = useAuth();
@@ -9,10 +11,10 @@ export function ProtectedRoute() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
-            <Activity className="h-6 w-6" />
+          <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-xl bg-sky-500/15 text-sky-400 ring-1 ring-sky-500/30">
+
           </div>
-          <p className="text-sm text-slate-400">Загрузка профиля...</p>
+          <p className="text-sm text-slate-400">{pl.ladowanieProfilu}</p><LoadingFeedback />
         </div>
       </div>
     );
@@ -22,8 +24,8 @@ export function ProtectedRoute() {
     return (
       <div role="alert" className="min-h-screen bg-slate-950 p-6 text-slate-200">
         <p>{profileError}</p>
-        <button type="button" className="mt-3 text-emerald-300" onClick={() => { void refreshProfile().catch(() => {}); }}>
-          Повторить загрузку
+        <button type="button" className="mt-3 text-sky-300" onClick={() => { void refreshProfile().catch(() => {}); }}>
+          {pl.sprobujPonownie}
         </button>
       </div>
     );

@@ -1,3 +1,4 @@
+import { pagination } from '../lib/pagination';
 import { Router } from 'express';
 import { z } from 'zod';
 import prisma from '../lib/prisma';
@@ -14,6 +15,7 @@ router.get('/', async (req, res, next) => {
   try {
     const dayRange = parseDayRange(req.query);
     const meals = await prisma.meals.findMany({
+      ...pagination(req.query),
       where: {
         user_id: req.userId!,
         ...(dayRange ? { consumed_at: dayRange } : {}),
@@ -35,7 +37,7 @@ router.post('/', async (req, res, next) => {
       where: { id: data.product_id },
     });
     if (!product) {
-      throw new HttpError(404, 'Продукт не найден');
+      throw new HttpError(404, 'Nie znaleziono produktu');
     }
 
     const meal = await prisma.meals.create({
@@ -59,8 +61,8 @@ router.put('/:id', async (req, res, next) => {
   try {
     const id = z.uuid().parse(req.params.id);
     const existing = await prisma.meals.findUnique({ where: { id } });
-    if (!existing) throw new HttpError(404, 'Запись о приёме пищи не найдена');
-    if (existing.user_id !== req.userId!) throw new HttpError(403, 'Нет прав для редактирования этой записи');
+    if (!existing) throw new HttpError(404, 'Nie znaleziono posiłku');
+    if (existing.user_id !== req.userId!) throw new HttpError(403, 'Nie masz uprawnień do edycji tego wpisu');
     const data = createMealSchema.partial().parse(req.body);
     const { consumed_at, ...fields } = data;
     const meal = await prisma.meals.update({
@@ -82,14 +84,14 @@ router.delete('/:id', async (req, res, next) => {
     const id = z.uuid().parse(req.params.id);
     const existing = await prisma.meals.findUnique({ where: { id } });
     if (!existing) {
-      throw new HttpError(404, 'Запись о приёме пищи не найдена');
+      throw new HttpError(404, 'Nie znaleziono posiłku');
     }
     if (existing.user_id !== req.userId!) {
-      throw new HttpError(403, 'Нет прав для удаления этой записи');
+      throw new HttpError(403, 'Nie masz uprawnień do usunięcia tego wpisu');
     }
 
     await prisma.meals.delete({ where: { id } });
-    res.json({ message: 'Приём пищи удалён' });
+    res.json({ message: 'Posiłek usunięty' });
   } catch (err) {
     next(err);
   }

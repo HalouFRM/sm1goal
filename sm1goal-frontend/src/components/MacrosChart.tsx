@@ -1,4 +1,5 @@
-import { Utensils } from 'lucide-react';
+import { pl } from '../i18n/pl';
+
 
 interface MacrosChartProps {
   protein: number;
@@ -18,18 +19,18 @@ export function MacrosChart({
   carbsTarget,
 }: MacrosChartProps) {
   const macros = [
-    { label: 'Белки', current: protein, target: proteinTarget, barClass: 'bg-emerald-500' },
-    { label: 'Жиры', current: fat, target: fatTarget, barClass: 'bg-emerald-500/70' },
-    { label: 'Углеводы', current: carbs, target: carbsTarget, barClass: 'bg-emerald-500/40' },
+    { label: pl.protein, current: protein, target: proteinTarget, barClass: 'bg-[#7CA7C4]' },
+    { label: pl.fat, current: fat, target: fatTarget, barClass: 'bg-[#B5A184]' },
+    { label: pl.carbs, current: carbs, target: carbsTarget, barClass: 'bg-[#9794B8]' },
   ];
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
-          Макронутриенты (БЖУ)
+          {pl.makroskladniki}
         </p>
-        <Utensils className="h-5 w-5 text-sky-400" />
+
       </div>
 
       <div className="mt-4 space-y-4">
@@ -40,7 +41,7 @@ export function MacrosChart({
               <div className="mb-1.5 flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-200">{macro.label}</span>
                 <span className="text-slate-400">
-                  <span className="font-semibold text-white">{macro.current} г</span> / {macro.target} г ({pct}%)
+                  <span className="font-semibold text-white">{macro.current} {pl.grams}</span> / {macro.target} {pl.g}{pct}%)
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">

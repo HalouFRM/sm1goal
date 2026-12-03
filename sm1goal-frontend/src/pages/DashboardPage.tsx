@@ -1,8 +1,11 @@
+import { LoadingFeedback } from '../components/LoadingFeedback';
+import { getLocalDateStr } from '../lib/date';
+import { pl } from '../i18n/pl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
-import { apiFetch } from '../api/client';
-import { useAuth } from '../context/AuthContext';
-import { useToast } from '../components/Toast';
+
+import { apiFetch, apiRead } from '../api/client';
+import { useAuth } from '../context/authState';
+import { useToast } from '../components/toastState';
 import { ProfileCard } from '../components/ProfileCard';
 import { CalorieBalance } from '../components/CalorieBalance';
 import { MacrosChart } from '../components/MacrosChart';
@@ -19,12 +22,6 @@ import {
   type Workout,
 } from '../types';
 
-export function getLocalDateStr(date = new Date()): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
 
 function shiftDateStr(dateStr: string, days: number): string {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -47,8 +44,8 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
   const [products, setProducts] = useState<FoodProduct[]>([]);
   const [workouts, setWorkouts] = useState<Workout[]>(user?.workouts ?? []);
   const [meals, setMeals] = useState<Meal[]>(user?.meals ?? []);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadedKey, setLoadedKey] = useState('');
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
 
   const [recalculating, setRecalculating] = useState(false);
@@ -59,13 +56,18 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
 
   const dateQuery = useMemo(() => buildDateQuery(selectedDate), [selectedDate]);
 
+  const requestKey = `${dateQuery}:${refreshCount}`;
+  const loading = loadedKey !== requestKey;
+  const loadError = failure?.key === requestKey ? failure.message : '';
+
   const currentDateQuery = useRef<string | null>(dateQuery);
-  currentDateQuery.current = dateQuery;
   const workoutRequest = useRef(0);
   const mealRequest = useRef(0);
 
   useEffect(() => {
     currentDateQuery.current = dateQuery;
+    workoutRequest.current++;
+    mealRequest.current++;
     return () => { currentDateQuery.current = null; };
   }, [dateQuery]);
 
@@ -89,39 +91,39 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
   }, [dateQuery]);
 
   const refreshProducts = useCallback(async () => {
-    const data = await apiFetch<FoodProduct[]>('/products');
+    const data = await apiFetch<FoodProduct[]>('/products?limit=100');
     setProducts(data);
   }, []);
 
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    setLoading(true);
-    setLoadError('');
+    const workoutVersion = workoutRequest.current;
+    const mealVersion = mealRequest.current;
     Promise.all([
-      apiFetch<Workout[]>(`/workouts${dateQuery}`, { signal: controller.signal }),
-      apiFetch<Meal[]>(`/meals${dateQuery}`, { signal: controller.signal }),
-      apiFetch<FoodProduct[]>('/products'),
+      apiRead<Workout[]>(`/workouts${dateQuery}`, { signal: controller.signal }),
+      apiRead<Meal[]>(`/meals${dateQuery}`, { signal: controller.signal }),
+      apiRead<FoodProduct[]>('/products?limit=100'),
     ])
       .then(([w, m, p]) => {
         if (!active) return;
-        setWorkouts(w);
-        setMeals(m);
+        if (workoutVersion === workoutRequest.current) setWorkouts(w);
+        if (mealVersion === mealRequest.current) setMeals(m);
         setProducts(p);
       })
       .catch((err) => {
         if (!active) return;
-        setLoadError(err instanceof Error ? err.message : 'Ошибка загрузки данных');
+        setFailure({ key: requestKey, message: err instanceof Error ? err.message : pl.nieUdaloSieZaladowacDanych });
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedKey(requestKey);
       });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [dateQuery, refreshCount]);
+  }, [dateQuery, requestKey]);
 
   useEffect(() => {
     if (!loading && !loadError && window.location.hash) {
@@ -163,10 +165,10 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
       updateUser(res.user);
       showToast(
         'success',
-        `Норма обновлена: ${res.user.daily_calorie_target} ккал (Б ${res.user.daily_protein_target}г / Ж ${res.user.daily_fat_target}г / У ${res.user.daily_carbs_target}г)`
+        `${pl.zaktualizowanoCel}${res.user.daily_calorie_target}${pl.kcalB}${res.user.daily_protein_target}${pl.gTLabel}${res.user.daily_fat_target}${pl.gWLabel}${res.user.daily_carbs_target}${pl.gLabel}`
       );
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Ошибка пересчёта калорий');
+      showToast('error', err instanceof Error ? err.message : pl.nieUdaloSieObliczycZapotrzebowania);
     } finally {
       setRecalculating(false);
     }
@@ -174,13 +176,13 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
 
   const handleDeleteWorkout = useCallback(
     async (id: string) => {
-      if (!window.confirm('Удалить эту тренировку?')) return;
+      if (!window.confirm(pl.usunacTenTrening)) return;
       try {
         await apiFetch(`/workouts/${id}`, { method: 'DELETE' });
         await refreshWorkouts();
-        showToast('success', 'Тренировка удалена');
+        showToast('success', pl.treningUsuniety);
       } catch (err) {
-        showToast('error', err instanceof Error ? err.message : 'Ошибка удаления тренировки');
+        showToast('error', err instanceof Error ? err.message : pl.nieUdaloSieUsunacTreningu);
       }
     },
     [refreshWorkouts, showToast]
@@ -188,13 +190,13 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
 
   const handleDeleteMeal = useCallback(
     async (id: string) => {
-      if (!window.confirm('Удалить этот приём пищи?')) return;
+      if (!window.confirm(pl.usunacTenPosilek)) return;
       try {
         await apiFetch(`/meals/${id}`, { method: 'DELETE' });
         await refreshMeals();
-        showToast('success', 'Приём пищи удалён');
+        showToast('success', pl.posilekUsuniety);
       } catch (err) {
-        showToast('error', err instanceof Error ? err.message : 'Ошибка удаления записи');
+        showToast('error', err instanceof Error ? err.message : pl.nieUdaloSieUsunacWpisu);
       }
     },
     [refreshMeals, showToast]
@@ -205,10 +207,11 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
   if (loading) {
     return (
       <div className="grid gap-5 md:grid-cols-3">
+        <div className="md:col-span-3"><LoadingFeedback /></div>
         {[1, 2, 3, 4, 5, 6].map((i) => (
           <div
             key={i}
-            className="h-48 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/60"
+            className="h-48 animate-pulse rounded-xl border border-slate-800 bg-slate-900/60"
           />
         ))}
       </div>
@@ -219,8 +222,8 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
     return (
       <div role="alert" className="rounded-xl border border-slate-700 p-4">
         <p>{loadError}</p>
-        <button type="button" className="mt-2 text-emerald-300" onClick={() => setRefreshCount((n) => n + 1)}>
-          Повторить загрузку
+        <button type="button" className="mt-2 text-sky-300" onClick={() => setRefreshCount((n) => n + 1)}>
+          {pl.sprobujPonownie}
         </button>
       </div>
     );
@@ -231,16 +234,16 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
 
   return (
     <>
-      <div><p className="eyebrow">{getLocalDateStr()}</p><h1 className="page-title">{view === 'nutrition' ? 'Питание' : view === 'workouts' ? 'Тренировки' : 'Ваш день'}</h1></div>
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+      <div><p className="eyebrow">{getLocalDateStr()}</p><h1 className="page-title">{view === 'nutrition' ? pl.nutrition : view === 'workouts' ? pl.workouts : pl.twojDzien}</h1></div>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <Calendar className="h-4 w-4 text-emerald-400" />
+
           <span className="text-sm font-medium text-slate-200">
             {isAllDates
-              ? 'Показаны записи за всё время'
+              ? pl.wpisyZCalegoOkresu
               : selectedDate === todayStr
-                ? 'Статистика за сегодня'
-                : `Статистика за ${selectedDate}`}
+                ? pl.podsumowanieDnia
+                : `${pl.podsumowanie}${selectedDate}`}
           </span>
         </div>
 
@@ -249,28 +252,28 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
             type="button"
             onClick={() => setSelectedDate(shiftDateStr(isAllDates ? todayStr : selectedDate, -1))}
             className="rounded-xl border border-slate-800 bg-slate-950 p-2 text-slate-300 transition hover:border-slate-700 hover:text-white"
-            title="Предыдущий день"
+            title={pl.poprzedniDzien}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <span>‹</span>
           </button>
 
           <input
             type="date"
-            aria-label="Выбор даты"
+            aria-label={pl.wybierzDate}
             value={isAllDates ? todayStr : selectedDate}
             onChange={(e) => {
               if (e.target.value) setSelectedDate(e.target.value);
             }}
-            className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none"
+            className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
           />
 
           <button
             type="button"
             onClick={() => setSelectedDate(shiftDateStr(isAllDates ? todayStr : selectedDate, 1))}
             className="rounded-xl border border-slate-800 bg-slate-950 p-2 text-slate-300 transition hover:border-slate-700 hover:text-white"
-            title="Следующий день"
+            title={pl.nastepnyDzien}
           >
-            <ChevronRight className="h-4 w-4" />
+            <span>›</span>
           </button>
 
           <button
@@ -278,11 +281,11 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
             onClick={() => setSelectedDate(todayStr)}
             className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
               selectedDate === todayStr
-                ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
                 : 'border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
             }`}
           >
-            Сегодня
+            {pl.dzisiaj}
           </button>
 
           <button
@@ -290,11 +293,11 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
             onClick={() => setSelectedDate('all')}
             className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
               isAllDates
-                ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
                 : 'border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
             }`}
           >
-            Всё время
+            {pl.calyOkres}
           </button>
         </div>
       </section>
@@ -306,11 +309,11 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
           recalculating={recalculating}
         />
         {isAllDates ? (
-          <div className="rounded-2xl border border-slate-800 p-5 lg:col-span-2">
-            <h2 className="font-semibold">Итого за всё время</h2>
-            <p className="mt-3">Питание — {nutritionStats.kcal} ккал</p>
-            <p>Белки {nutritionStats.protein} г · Жиры {nutritionStats.fat} г · Углеводы {nutritionStats.carbs} г</p>
-            <p>Расход на тренировки — {nutritionStats.burned} ккал</p>
+          <div className="rounded-xl border border-slate-800 p-5 lg:col-span-2">
+            <h2 className="font-semibold">{pl.sumaCalegoOkresu}</h2>
+            <p className="mt-3">{pl.odzywianie} {nutritionStats.kcal} {pl.kcal}</p>
+            <p>{pl.protein} {nutritionStats.protein} {pl.gTluszcze} {nutritionStats.fat} {pl.gWeglowodany} {nutritionStats.carbs} {pl.grams}</p>
+            <p>{pl.energiaTreningow} {nutritionStats.burned} {pl.kcal}</p>
           </div>
         ) : (
           <>
@@ -358,7 +361,7 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
       </div>
 
       <AddWorkoutModal
-        key={editingWorkout?.id ?? (showAddWorkout ? 'new' : 'closed')}
+        key={editingWorkout ? `workout-${editingWorkout.id}` : (showAddWorkout ? 'workout-new' : 'workout-closed')}
         open={showAddWorkout || Boolean(editingWorkout)}
         onClose={() => {
           setShowAddWorkout(false);
@@ -370,7 +373,7 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
       />
 
       <AddMealModal
-        key={editingMeal?.id ?? (showAddMeal ? 'new' : 'closed')}
+        key={editingMeal ? `meal-${editingMeal.id}` : (showAddMeal ? 'meal-new' : 'meal-closed')}
         open={showAddMeal || Boolean(editingMeal)}
         editingMeal={editingMeal}
         onClose={() => {

@@ -23,9 +23,9 @@ router.post('/register', async (req, res, next) => {
     const secret = getJwtSecret();
 
     const existing = await prisma.users.findUnique({ where: { email } });
-    if (existing?.isBlocked) throw new HttpError(403, 'Аккаунт заблокирован');
+    if (existing?.isBlocked) throw new HttpError(403, 'Konto jest zablokowane');
     if (existing) {
-      throw new HttpError(409, 'Пользователь с таким email уже зарегистрирован');
+      throw new HttpError(409, 'Konto z tym adresem e-mail już istnieje');
     }
 
     const password_hash = await bcrypt.hash(data.password, 10);
@@ -38,7 +38,7 @@ router.post('/register', async (req, res, next) => {
       },
     });
 
-    if (user.isBlocked) throw new HttpError(403, 'Аккаунт заблокирован');
+    if (user.isBlocked) throw new HttpError(403, 'Konto jest zablokowane');
     const token = jwt.sign({ userId: user.id, role: user.role }, secret, { expiresIn: '7d' });
     const { password_hash: _, ...userWithoutPassword } = user;
     res.status(201).json({ token, user: userWithoutPassword });
@@ -55,15 +55,15 @@ router.post('/login', async (req, res, next) => {
 
     const user = await prisma.users.findUnique({ where: { email } });
     if (!user) {
-      throw new HttpError(401, 'Неверный email или пароль');
+      throw new HttpError(401, 'Nieprawidłowy e-mail lub hasło');
     }
 
     const valid = await bcrypt.compare(data.password, user.password_hash);
     if (!valid) {
-      throw new HttpError(401, 'Неверный email или пароль');
+      throw new HttpError(401, 'Nieprawidłowy e-mail lub hasło');
     }
 
-    if (user.isBlocked) throw new HttpError(403, 'Аккаунт заблокирован');
+    if (user.isBlocked) throw new HttpError(403, 'Konto jest zablokowane');
     const token = jwt.sign({ userId: user.id, role: user.role }, secret, { expiresIn: '7d' });
     const { password_hash: _, ...userWithoutPassword } = user;
     res.json({ token, user: userWithoutPassword });
@@ -75,7 +75,7 @@ router.post('/login', async (req, res, next) => {
 router.get('/me', authMiddleware, async (req, res, next) => {
   try {
     const user = await prisma.users.findUnique({ where: { id: req.userId! } });
-    if (!user) throw new HttpError(401, 'Сессия недействительна');
+    if (!user) throw new HttpError(401, 'Sesja jest nieważna');
     const { password_hash: _, ...safeUser } = user;
     res.json(safeUser);
   } catch (err) { next(err); }

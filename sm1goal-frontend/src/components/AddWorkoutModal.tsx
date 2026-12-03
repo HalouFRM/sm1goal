@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { ExerciseSearch } from './ExerciseSearch';
+import { RunRecorder } from './RunRecorder';
+import type { RoutePoint } from '../types';
+import { pl } from '../i18n/pl';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+
 import { apiFetch } from '../api/client';
 import { toNum, type Workout, type WorkoutType } from '../types';
-import { useToast } from './Toast';
+import { useToast } from './toastState';
 
 interface AddWorkoutModalProps {
   open: boolean;
@@ -13,9 +17,9 @@ interface AddWorkoutModalProps {
 }
 
 const strengthExercises = [
-  'Приседания со штангой', 'Жим лёжа', 'Становая тяга', 'Подтягивания',
-  'Жим гантелей', 'Тяга верхнего блока', 'Жим ногами', 'Отжимания',
-  'Тяга штанги в наклоне', 'Выпады', 'Подъём на носки', 'Ягодичный мост',
+  pl.przysiadZeSztanga, pl.wyciskanieLezac, pl.martwyCiag, pl.podciaganie,
+  pl.wyciskanieHantli, pl.sciaganieDrazka, pl.wypychanieNaSuwnicy, pl.pompki,
+  pl.wioslowanieSztanga, pl.wykroki, pl.wspieciaNaPalce, pl.mostBiodrowy,
 ];
 
 interface ExerciseDraft {
@@ -82,17 +86,30 @@ export function AddWorkoutModal({
       weight_kg: String(toNum(ex.weight_kg)),
     })) ?? []
   );
+  const [routePoints, setRoutePoints] = useState<RoutePoint[]>(editingWorkout?.route_points ?? []);
+  const [recording, setRecording] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
+
+  const requestClose = useCallback(() => {
+    if (recording && !window.confirm(pl.runDiscard)) return;
+    onClose();
+  }, [recording, onClose]);
+  useEffect(() => {
+    if (!recording) return;
+    const preventExit = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', preventExit);
+    return () => window.removeEventListener('beforeunload', preventExit);
+  }, [recording]);
 
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') requestClose();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+  }, [open, requestClose]);
 
   if (!open) return null;
 
@@ -127,7 +144,7 @@ export function AddWorkoutModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (submitLock.current) return;
+    if (submitLock.current || recording) return;
     submitLock.current = true;
     setSubmitting(true);
     try {
@@ -150,6 +167,7 @@ export function AddWorkoutModal({
         calories_burned: calories ? Number(calories) : undefined,
         distance_km: type === 'RUNNING' && distance ? Number(distance) : null,
         ...(!isEditing && defaultDateIso ? { workout_date: defaultDateIso } : {}),
+        route_points: type === 'RUNNING' ? routePoints : [],
         exercises: isEditing ? validExercises : validExercises.length > 0 ? validExercises : undefined,
       };
 
@@ -158,25 +176,25 @@ export function AddWorkoutModal({
           method: 'PUT',
           body: JSON.stringify(body),
         });
-        showToast('success', 'Тренировка обновлена');
+        showToast('success', pl.treningZaktualizowany);
       } else {
         await apiFetch('/workouts', {
           method: 'POST',
           body: JSON.stringify(body),
         });
-        showToast('success', 'Тренировка добавлена');
+        showToast('success', pl.treningDodany);
       }
 
       onClose();
       try {
         await onCreated();
       } catch {
-        showToast('error', 'Запись сохранена. Не удалось обновить список — обновите страницу.');
+        showToast('error', pl.wpisZapisanyNieUdaloSieOdswiezycListyOdswiezStrone);
       }
     } catch (err) {
       showToast(
         'error',
-        err instanceof Error ? err.message : 'Ошибка сохранения тренировки'
+        err instanceof Error ? err.message : pl.nieUdaloSieZapisacTreningu
       );
     } finally {
       submitLock.current = false;
@@ -187,41 +205,41 @@ export function AddWorkoutModal({
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <div
-        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold text-white">
-            {isEditing ? 'Редактирование тренировки' : 'Новая тренировка'}
+            {isEditing ? pl.edytujTrening : pl.nowyTrening}
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
-            <X className="h-5 w-5" />
+            <span>{pl.close}</span>
           </button>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
           <div>
-            <label className="mb-1 block text-xs text-slate-400">Название</label>
+            <label className="mb-1 block text-xs text-slate-400">{pl.nazwa}</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Например: Грудь и трицепс"
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              placeholder={pl.naPrzykladKlatkaPiersiowaITriceps}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               required
             />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Тип</label>
+              <label className="mb-1 block text-xs text-slate-400">{pl.rodzaj}</label>
               <select
                 value={type}
                 onChange={(e) => {
@@ -229,15 +247,15 @@ export function AddWorkoutModal({
                   setType(nextType);
                   recalcIfAuto(nextType, duration, distance, exercises);
                 }}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               >
-                <option value="STRENGTH">Силовая</option>
-                <option value="RUNNING">Бег</option>
-                <option value="CARDIO">Кардио</option>
+                <option value="STRENGTH">{pl.silowy}</option>
+                <option value="RUNNING">{pl.bieganie}</option>
+                <option value="CARDIO">{pl.kardio}</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Минуты</label>
+              <label className="mb-1 block text-xs text-slate-400">{pl.minuty}</label>
               <input
                 type="number"
                 min={1}
@@ -246,13 +264,13 @@ export function AddWorkoutModal({
                   setDuration(e.target.value);
                   recalcIfAuto(type, e.target.value, distance, exercises);
                 }}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                 required
               />
             </div>
             <div>
               <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
-                <span>Ккал</span>
+                <span>{pl.kcal}</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -261,12 +279,12 @@ export function AddWorkoutModal({
                   }}
                   className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition ${
                     manualCalories
-                      ? 'bg-slate-800 text-emerald-400 hover:bg-slate-700'
-                      : 'bg-emerald-500/15 text-emerald-300'
+                      ? 'bg-slate-800 text-sky-400 hover:bg-slate-700'
+                      : 'bg-sky-500/15 text-sky-300'
                   }`}
-                  title="Пересчитать калории автоматически"
+                  title={pl.obliczEnergieAutomatycznie}
                 >
-                  Авто
+                  {pl.automatycznie}
                 </button>
               </div>
               <input
@@ -277,14 +295,23 @@ export function AddWorkoutModal({
                   setManualCalories(true);
                   setCalories(e.target.value);
                 }}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               />
             </div>
           </div>
 
+          {type === 'RUNNING' && <RunRecorder points={routePoints} onRecording={setRecording} onChange={(points, metrics) => {
+            setRoutePoints(points);
+            if (metrics) {
+              const nextDuration = String(Math.max(1, Math.round(metrics.duration_seconds / 60)));
+              const nextDistance = String(metrics.distance_km);
+              setDistance(nextDistance); setDuration(nextDuration);
+              recalcIfAuto(type, nextDuration, nextDistance, exercises);
+            }
+          }} />}
           {type === 'RUNNING' && (
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Дистанция (км)</label>
+              <label className="mb-1 block text-xs text-slate-400">{pl.dystansKm}</label>
               <input
                 type="number"
                 min={0}
@@ -295,25 +322,32 @@ export function AddWorkoutModal({
                   recalcIfAuto(type, duration, e.target.value, exercises);
                 }}
                 placeholder="5.0"
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
               />
             </div>
           )}
 
+          {type === 'STRENGTH' && <ExerciseSearch onSelect={(name) => {
+            const next = [...exercises, { exercise_name: name, sets: '3', reps: '10', weight_kg: '0' }];
+            setExercises(next); recalcIfAuto(type, duration, distance, next);
+          }} onPlan={(names) => {
+            const next = [...exercises, ...names.map((name) => ({ exercise_name: name, sets: '3', reps: '10', weight_kg: '0' }))];
+            setExercises(next); recalcIfAuto(type, duration, distance, next);
+          }} />}
           {type === 'STRENGTH' && (
             <div className="space-y-2.5">
               <datalist id="strength-exercises">
                 {strengthExercises.map((name) => <option key={name} value={name} />)}
               </datalist>
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-slate-300">Упражнения</label>
+                <label className="text-xs font-medium text-slate-300">{pl.cwiczeniaLabel}</label>
                 <button
                   type="button"
                   onClick={addExercise}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-emerald-400 hover:bg-slate-700"
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-sky-400 hover:bg-slate-700"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Упражнение
+
+                  {pl.cwiczenie}
                 </button>
               </div>
 
@@ -324,26 +358,26 @@ export function AddWorkoutModal({
                     list="strength-exercises"
                         value={ex.exercise_name}
                     onChange={(e) => updateExercise(idx, 'exercise_name', e.target.value)}
-                    placeholder="Жим лёжа"
-                    className="col-span-5 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder={pl.wyciskanieLezac}
+                    className="col-span-5 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                   />
                   <input
                     type="number"
                     min={1}
                     value={ex.sets}
                     onChange={(e) => updateExercise(idx, 'sets', e.target.value)}
-                    placeholder="Подх."
-                    title="Подходы"
-                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder={pl.serie}
+                    title={pl.serie}
+                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                   />
                   <input
                     type="number"
                     min={1}
                     value={ex.reps}
                     onChange={(e) => updateExercise(idx, 'reps', e.target.value)}
-                    placeholder="Повт."
-                    title="Повторения"
-                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder={pl.powt}
+                    title={pl.powtorzenia}
+                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                   />
                   <input
                     type="number"
@@ -351,16 +385,16 @@ export function AddWorkoutModal({
                     step="0.5"
                     value={ex.weight_kg}
                     onChange={(e) => updateExercise(idx, 'weight_kg', e.target.value)}
-                    placeholder="Кг"
-                    title="Вес (кг)"
-                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder={pl.kilograms}
+                    title={pl.masaCialaKg}
+                    className="col-span-2 rounded-xl border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => removeExercise(idx)}
                     className="col-span-1 flex justify-center text-slate-500 hover:text-rose-400"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <span>{pl.remove}</span>
                   </button>
                 </div>
               ))}
@@ -370,17 +404,17 @@ export function AddWorkoutModal({
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
             >
-              Отмена
+              {pl.cancel}
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+              disabled={submitting || recording}
+              className="rounded-xl bg-action px-4 py-2 text-sm font-semibold text-[#090A0D] transition hover:bg-white disabled:opacity-60"
             >
-              {submitting ? 'Сохранение...' : isEditing ? 'Сохранить изменения' : 'Сохранить тренировку'}
+              {submitting ? pl.zapisywanie : isEditing ? pl.zapiszZmiany : pl.zapiszTrening}
             </button>
           </div>
         </form>
