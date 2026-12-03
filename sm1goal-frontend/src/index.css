@@ -1,7 +1,68 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700&display=swap');
 @import "tailwindcss";
 
-@layer base {
-  body {
-    @apply bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200;
-  }
+@theme {
+  --font-sans: 'Inter', sans-serif;
+  --color-slate-950: #09090b;
+  --color-slate-900: #111114;
+  --color-slate-800: #242428;
+  --color-slate-700: #37373d;
+  --color-slate-500: #8b8b95;
+  --color-slate-400: #a1a1aa;
+  --color-slate-300: #c4c4cc;
+  --color-slate-100: #fafafa;
+  --color-emerald-500: #10b981;
 }
+
+@layer base {
+  :root { color-scheme: dark; font-family: var(--font-sans); font-variant-numeric: tabular-nums; background: #09090b; color: #fafafa; }
+  body { margin: 0; min-width: 320px; -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; border-radius: 12px; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  input, select { min-width: 0; }
+  button, a, input, select { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid #10b981; outline-offset: 3px; }
+  h1, h2, h3 { color: #fafafa; letter-spacing: -.025em; }
+  ::selection { background: #10b98140; }
+}
+
+@layer components {
+  .app-shell { min-height: 100dvh; }
+  .app-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 76px; padding: 0 max(20px, calc((100vw - 1200px) / 2)); background: #09090bec; backdrop-filter: blur(20px); border-bottom: 1px solid #ffffff14; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 650; letter-spacing: -.7px; }
+  .desktop-tabs { display: flex; gap: 6px; }
+  .nav-tab { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; color: #a1a1aa; font-size: 13px; font-weight: 500; transition: background .2s, color .2s; }
+  .nav-tab:hover { color: #fafafa; background: #ffffff05; }
+  .nav-tab.active { color: #10b981; background: #10b9810f; }
+  .icon-button { display: grid; place-items: center; width: 40px; height: 40px; color: #a1a1aa; border: 1px solid #ffffff14; background: #111114; }
+  .app-main { max-width: 1240px; margin: auto; padding: 36px 20px 60px; display: flex; flex-direction: column; gap: 24px; }
+  .app-main > * { min-width: 0; }
+  .page-title { font-size: clamp(28px, 4vw, 36px); font-weight: 600; letter-spacing: -1.3px; }
+  .eyebrow { font-size: 12px; color: #a1a1aa; margin-bottom: 6px; }
+  .bento-grid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 20px; }
+  .calorie-card { order: -2; }
+  .bento-grid > :last-child { order: -1; }
+  .meal-search-panel { border: 1px solid #ffffff14; border-radius: 16px; background: #111114; }
+  .portion-chip { padding: 8px 16px; border: 1px solid #ffffff14; font-size: 13px; color: #a1a1aa; }
+  .portion-chip.selected { border-color: #10b981; color: #10b981; background: #10b98112; }
+  .mobile-tabs { display: none; }
+}
+
+/* Shared surfaces also cover existing forms and dialogs. */
+.border-slate-800, .border-slate-800\/80 { border-color: rgba(255,255,255,.08); }
+[class*="bg-slate-900/"] { background-color: #111114; }
+[class*="bg-slate-950/"] { background-color: #09090b; }
+[class*="ring-slate-800"] { --tw-ring-color: rgba(255,255,255,.06); }
+input:not([type="checkbox"]), select { min-height: 44px; }
+button[type="submit"] { min-height: 44px; }
+@media (max-width: 1023px) { .bento-grid { grid-template-columns: 1fr 1fr; } .bento-grid > :first-child { grid-column: 1 / -1; } }
+@media (max-width: 767px) {
+  .desktop-tabs { display: none; }
+  .app-header { height: 64px; padding: 0 16px; }
+  .app-main { padding: 24px 16px calc(100px + env(safe-area-inset-bottom)); gap: 20px; }
+  .bento-grid { grid-template-columns: 1fr; gap: 16px; }
+  .mobile-tabs { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; border-top: 1px solid #ffffff14; background: #111114f5; backdrop-filter: blur(20px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .mobile-tabs .nav-tab { flex-direction: column; gap: 5px; font-size: 10px; padding: 8px 2px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

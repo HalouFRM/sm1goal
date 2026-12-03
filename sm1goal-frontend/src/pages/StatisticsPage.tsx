@@ -82,7 +82,8 @@ export function StatisticsPage() {
         </button>
       </form>
       {error && <p role="alert" className="text-rose-300">{error}</p>}
-      {result && (
+      {busy && <div role="status" aria-label="Загрузка статистики" className="grid gap-4 sm:grid-cols-2">{[1, 2].map((item) => <div key={item} className="h-32 animate-pulse rounded-2xl bg-slate-800" />)}</div>}
+      {!busy && result && (
         <div className="space-y-2" aria-live="polite">
           <h3 className="font-semibold">{result.label}</h3>
           <dl className="grid gap-4 sm:grid-cols-2">

@@ -35,7 +35,7 @@ export function WorkoutList({ workouts, onDelete, onEdit, onAdd }: WorkoutListPr
 
       {workouts.length === 0 ? (
         <div className="mt-6 rounded-xl border border-dashed border-slate-800 p-8 text-center text-sm text-slate-400">
-          Тренировок пока нет. Добавьте тренировку вручную или импортируйте через Strava / Hevy.
+          Тренировок пока нет. Добавьте тренировку вручную.
         </div>
       ) : (
         <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">

@@ -50,7 +50,8 @@ model users {
   email                String                 @unique @db.VarChar(255)
   password_hash        String
   full_name            String                 @db.VarChar(100)
-  role                 user_role              @default(USER)
+  role                 Role              @default(USER)
+  isBlocked            Boolean            @default(false)
   weight_kg            Decimal?               @db.Decimal(5, 2)
   height_cm            Int?
   age                  Int?
@@ -118,10 +119,9 @@ enum fitness_goal {
   GAIN_MUSCLE
 }
 
-enum user_role {
+enum Role {
   USER
-  TRAINER
-  DIETITIAN
+  ADMIN
 }
 
 enum workout_type {

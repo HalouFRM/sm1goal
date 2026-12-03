@@ -55,7 +55,8 @@ export interface UserProfile {
   id: string;
   email: string;
   full_name: string;
-  role: 'USER' | 'TRAINER' | 'DIETITIAN';
+  role: 'USER' | 'ADMIN';
+  isBlocked: boolean;
   weight_kg: string | number | null;
   height_cm: number | null;
   age: number | null;

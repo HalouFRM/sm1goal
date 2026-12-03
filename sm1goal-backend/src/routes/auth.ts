@@ -1,3 +1,4 @@
+import { authMiddleware } from '../middleware/auth';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -22,6 +23,7 @@ router.post('/register', async (req, res, next) => {
     const secret = getJwtSecret();
 
     const existing = await prisma.users.findUnique({ where: { email } });
+    if (existing?.isBlocked) throw new HttpError(403, 'Аккаунт заблокирован');
     if (existing) {
       throw new HttpError(409, 'Пользователь с таким email уже зарегистрирован');
     }
@@ -36,7 +38,8 @@ router.post('/register', async (req, res, next) => {
       },
     });
 
-    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '7d' });
+    if (user.isBlocked) throw new HttpError(403, 'Аккаунт заблокирован');
+    const token = jwt.sign({ userId: user.id, role: user.role }, secret, { expiresIn: '7d' });
     const { password_hash: _, ...userWithoutPassword } = user;
     res.status(201).json({ token, user: userWithoutPassword });
   } catch (err) {
@@ -60,12 +63,22 @@ router.post('/login', async (req, res, next) => {
       throw new HttpError(401, 'Неверный email или пароль');
     }
 
-    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '7d' });
+    if (user.isBlocked) throw new HttpError(403, 'Аккаунт заблокирован');
+    const token = jwt.sign({ userId: user.id, role: user.role }, secret, { expiresIn: '7d' });
     const { password_hash: _, ...userWithoutPassword } = user;
     res.json({ token, user: userWithoutPassword });
   } catch (err) {
     next(err);
   }
+});
+
+router.get('/me', authMiddleware, async (req, res, next) => {
+  try {
+    const user = await prisma.users.findUnique({ where: { id: req.userId! } });
+    if (!user) throw new HttpError(401, 'Сессия недействительна');
+    const { password_hash: _, ...safeUser } = user;
+    res.json(safeUser);
+  } catch (err) { next(err); }
 });
 
 export default router;

@@ -6,6 +6,7 @@ import { useToast } from './Toast';
 
 interface AddMealModalProps {
   open: boolean;
+  inline?: boolean;
   onClose: () => void;
   onCreated: () => Promise<void>;
   products: FoodProduct[];
@@ -15,7 +16,7 @@ interface AddMealModalProps {
 
 const MEAL_TYPES = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
 
-export function AddMealModal({ open, onClose, onCreated, products, defaultDateIso, editingMeal }: AddMealModalProps) {
+export function AddMealModal({ open, onClose, onCreated, products, defaultDateIso, editingMeal, inline = false }: AddMealModalProps) {
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<FoodProduct | null>(editingMeal?.food_products ?? null);
@@ -27,29 +28,36 @@ export function AddMealModal({ open, onClose, onCreated, products, defaultDateIs
   const [fitatuBusy, setFitatuBusy] = useState(false);
   const [fitatuError, setFitatuError] = useState('');
 
-  const searchFitatu = async () => {
-    setFitatuBusy(true);
-    setFitatuError('');
-    setFitatuProducts([]);
-    try {
-      const result = await apiFetch<FoodProduct[]>(`/products/fitatu?q=${encodeURIComponent(search.trim())}`);
-      setFitatuProducts(result);
-      if (!result.length) setFitatuError('Продукты не найдены. Измените запрос или добавьте продукт вручную.');
-    } catch (err) {
-      setFitatuError(err instanceof Error ? err.message : 'Не удалось получить данные Fitatu. Можно добавить продукт вручную.');
-    } finally {
+  useEffect(() => {
+    if (!open || search.trim().length < 2) {
       setFitatuBusy(false);
+      setFitatuProducts([]);
+      return;
     }
-  };
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setFitatuBusy(true);
+      setFitatuError('');
+      try {
+        const result = await apiFetch<FoodProduct[]>(`/products/fitatu?q=${encodeURIComponent(search.trim())}`, { signal: controller.signal });
+        if (!controller.signal.aborted) setFitatuProducts(result);
+      } catch (err) {
+        if (!controller.signal.aborted) setFitatuError(err instanceof Error ? err.message : 'Поиск недоступен. Используйте локальный каталог.');
+      } finally {
+        if (!controller.signal.aborted) setFitatuBusy(false);
+      }
+    }, 500);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [open, search]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+  }, [open, onClose, inline]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -106,33 +114,24 @@ export function AddMealModal({ open, onClose, onCreated, products, defaultDateIs
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className={inline ? 'meal-search-panel' : 'fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm'}
       onClick={onClose}
     >
       <div
-        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        className={inline ? 'p-5 md:p-6' : 'relative z-50 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl'}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-white">{editingMeal ? 'Редактировать приём пищи' : 'Добавить приём пищи'}</h3>
-          <button
+          <h3 className="text-lg font-bold text-white">{editingMeal ? 'Редактировать приём пищи' : inline ? 'Найти продукт' : 'Добавить приём пищи'}</h3>
+          {!inline && <button
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
             <X className="h-5 w-5" />
-          </button>
+          </button>}
         </div>
 
-        <button
-          type="button"
-          disabled={fitatuBusy || search.trim().length < 2}
-          onClick={() => void searchFitatu()}
-          className="mt-3 rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-50"
-        >
-          {fitatuBusy ? 'Поиск…' : 'Найти в Fitatu'}
-        </button>
-        {fitatuError && <p role="status" className="mt-2 text-sm text-amber-300">{fitatuError}</p>}
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -144,12 +143,16 @@ export function AddMealModal({ open, onClose, onCreated, products, defaultDateIs
                   setFitatuProducts([]);
                   setFitatuError('');
                 }}
-              placeholder="Найти продукт..."
+              aria-label="Поиск продуктов"
+              placeholder="Название продукта — поиск в каталоге и Fitatu"
               className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pr-3 pl-9 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />
           </div>
 
-          <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+          {fitatuBusy && <div role="status" className="space-y-2"><span className="text-xs text-slate-400">Ищем в Fitatu…</span><div className="h-12 animate-pulse rounded-xl bg-slate-800" /></div>}
+          {fitatuError && <p role="status" className="text-sm text-amber-300">{fitatuError}</p>}
+          {!fitatuBusy && !filteredProducts.length && <p className="text-sm text-slate-400">Продукты не найдены. Можно добавить свой продукт в каталоге ниже.</p>}
+          <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
             {filteredProducts.map((p) => {
               const selected = selectedProduct?.id === p.id;
               return (
@@ -173,6 +176,9 @@ export function AddMealModal({ open, onClose, onCreated, products, defaultDateIs
           {selectedProduct && (
             <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-slate-950/70 p-3.5">
               <p className="text-sm font-semibold text-emerald-400">{selectedProduct.name}</p>
+              <div className="flex flex-wrap gap-2" aria-label="Вес порции">
+                {[50, 100, 150, 200].map((weight) => <button key={weight} type="button" aria-pressed={Number(grams) === weight} onClick={() => setGrams(String(weight))} className={Number(grams) === weight ? 'portion-chip selected' : 'portion-chip'}>{weight}g</button>)}
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs text-slate-400">Граммовка (г)</label>

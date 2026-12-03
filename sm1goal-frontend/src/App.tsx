@@ -8,6 +8,8 @@ import { RegisterPage } from './pages/RegisterPage';
 import { StatisticsPage } from './pages/StatisticsPage';
 import { DashboardPage } from './pages/DashboardPage';
 
+import { AdminPanel } from './pages/AdminPanel';
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -19,6 +21,9 @@ export default function App() {
             <Route element={<ProtectedRoute />}>
               <Route element={<Layout />}>
                 <Route path="/" element={<DashboardPage />} />
+                <Route path="/nutrition" element={<DashboardPage key="nutrition" view="nutrition" />} />
+                <Route path="/workouts" element={<DashboardPage key="workouts" view="workouts" />} />
+                <Route path="/admin" element={<AdminPanel />} />
                 <Route path="/statistics" element={<StatisticsPage />} />
               </Route>
             </Route>

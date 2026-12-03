@@ -18,9 +18,9 @@ export function MacrosChart({
   carbsTarget,
 }: MacrosChartProps) {
   const macros = [
-    { label: 'Белки', current: protein, target: proteinTarget, barClass: 'bg-sky-400' },
-    { label: 'Жиры', current: fat, target: fatTarget, barClass: 'bg-amber-400' },
-    { label: 'Углеводы', current: carbs, target: carbsTarget, barClass: 'bg-violet-400' },
+    { label: 'Белки', current: protein, target: proteinTarget, barClass: 'bg-emerald-500' },
+    { label: 'Жиры', current: fat, target: fatTarget, barClass: 'bg-emerald-500/70' },
+    { label: 'Углеводы', current: carbs, target: carbsTarget, barClass: 'bg-emerald-500/40' },
   ];
 
   return (
@@ -34,7 +34,7 @@ export function MacrosChart({
 
       <div className="mt-4 space-y-4">
         {macros.map((macro) => {
-          const pct = Math.min(100, Math.round((macro.current / Math.max(1, macro.target)) * 100));
+          const pct = Math.round((macro.current / Math.max(1, macro.target)) * 100);
           return (
             <div key={macro.label}>
               <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -46,7 +46,7 @@ export function MacrosChart({
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${macro.barClass}`}
-                  style={{ width: `${pct}%` }}
+                  style={{ width: `${Math.min(100, pct)}%` }}
                 />
               </div>
             </div>

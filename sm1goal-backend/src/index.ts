@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import adminRouter from './routes/admin';
 import authRouter from './routes/auth';
 import usersRouter from './routes/users';
 import workoutsRouter from './routes/workouts';
@@ -30,6 +31,7 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
 
+app.use('/api/admin', adminRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/workouts', workoutsRouter);

@@ -6,16 +6,13 @@ import { useToast } from '../components/Toast';
 import { ProfileCard } from '../components/ProfileCard';
 import { CalorieBalance } from '../components/CalorieBalance';
 import { MacrosChart } from '../components/MacrosChart';
-import { WorkoutSyncForm } from '../components/WorkoutSyncForm';
 import { WorkoutList } from '../components/WorkoutList';
 import { MealDiary } from '../components/MealDiary';
 import { ProductCatalog } from '../components/ProductCatalog';
 import { AddWorkoutModal } from '../components/AddWorkoutModal';
 import { AddMealModal } from '../components/AddMealModal';
-import { ExternalConnectionsCard } from '../components/ExternalConnectionsCard';
 import {
   toNum,
-  type ExternalConnection,
   type FoodProduct,
   type Meal,
   type UserProfile,
@@ -42,7 +39,7 @@ function buildDateQuery(selectedDate: string): string {
   return `?${new URLSearchParams({ from: start.toISOString(), to: end.toISOString() })}`;
 }
 
-export function DashboardPage() {
+export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutrition' | 'workouts' }) {
   const { user, updateUser } = useAuth();
   const { showToast } = useToast();
 
@@ -50,13 +47,11 @@ export function DashboardPage() {
   const [products, setProducts] = useState<FoodProduct[]>([]);
   const [workouts, setWorkouts] = useState<Workout[]>(user?.workouts ?? []);
   const [meals, setMeals] = useState<Meal[]>(user?.meals ?? []);
-  const [connections, setConnections] = useState<ExternalConnection[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [refreshCount, setRefreshCount] = useState(0);
 
   const [recalculating, setRecalculating] = useState(false);
-  const [syncing, setSyncing] = useState(false);
   const [showAddWorkout, setShowAddWorkout] = useState(false);
   const [editingWorkout, setEditingWorkout] = useState<Workout | null>(null);
   const [showAddMeal, setShowAddMeal] = useState(false);
@@ -98,11 +93,6 @@ export function DashboardPage() {
     setProducts(data);
   }, []);
 
-  const refreshConnections = useCallback(async () => {
-    const data = await apiFetch<ExternalConnection[]>('/connections');
-    setConnections(data);
-  }, []);
-
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -112,14 +102,12 @@ export function DashboardPage() {
       apiFetch<Workout[]>(`/workouts${dateQuery}`, { signal: controller.signal }),
       apiFetch<Meal[]>(`/meals${dateQuery}`, { signal: controller.signal }),
       apiFetch<FoodProduct[]>('/products'),
-      apiFetch<ExternalConnection[]>('/connections'),
     ])
-      .then(([w, m, p, c]) => {
+      .then(([w, m, p]) => {
         if (!active) return;
         setWorkouts(w);
         setMeals(m);
         setProducts(p);
-        setConnections(c);
       })
       .catch((err) => {
         if (!active) return;
@@ -184,29 +172,6 @@ export function DashboardPage() {
     }
   }, [updateUser, showToast]);
 
-  const handleSyncWorkout = useCallback(
-    async (provider: 'STRAVA' | 'HEVY', payload: Record<string, unknown>) => {
-      setSyncing(true);
-      try {
-        const res = await apiFetch<{ message: string; workout: Workout }>('/workouts/sync', {
-          method: 'POST',
-          body: JSON.stringify({
-            provider,
-            payload,
-            ...(defaultDateIso ? { workout_date: defaultDateIso } : {}),
-          }),
-        });
-        await Promise.all([refreshWorkouts(), refreshConnections()]);
-        showToast('success', `Тренировка «${res.workout.title}» импортирована (${provider})`);
-      } catch (err) {
-        showToast('error', err instanceof Error ? err.message : 'Ошибка синхронизации');
-      } finally {
-        setSyncing(false);
-      }
-    },
-    [defaultDateIso, refreshConnections, refreshWorkouts, showToast]
-  );
-
   const handleDeleteWorkout = useCallback(
     async (id: string) => {
       if (!window.confirm('Удалить эту тренировку?')) return;
@@ -239,8 +204,8 @@ export function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="grid gap-6 md:grid-cols-3">
-        {[1, 2, 3].map((i) => (
+      <div className="grid gap-5 md:grid-cols-3">
+        {[1, 2, 3, 4, 5, 6].map((i) => (
           <div
             key={i}
             className="h-48 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/60"
@@ -266,6 +231,7 @@ export function DashboardPage() {
 
   return (
     <>
+      <div><p className="eyebrow">{getLocalDateStr()}</p><h1 className="page-title">{view === 'nutrition' ? 'Питание' : view === 'workouts' ? 'Тренировки' : 'Ваш день'}</h1></div>
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3">
         <div className="flex items-center gap-2.5">
           <Calendar className="h-4 w-4 text-emerald-400" />
@@ -333,7 +299,7 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-3">
+      {view === 'overview' && <section className="bento-grid">
         <ProfileCard
           user={user}
           onRecalculate={() => void handleRecalculate()}
@@ -362,40 +328,34 @@ export function DashboardPage() {
           carbsTarget={user.daily_carbs_target ?? 200}
         />          </>
         )}
-      </section>
+      </section>}
 
-      <section id="workouts" className="scroll-mt-24 grid gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-2">
-          <WorkoutSyncForm onSync={handleSyncWorkout} syncing={syncing} />
-        </div>
-        <div className="lg:col-span-3">
+      <div className={view === 'overview' ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5'}>
+      {view !== 'nutrition' && <section id="workouts" className="scroll-mt-24">
           <WorkoutList
             workouts={workouts}
             onDelete={(id) => void handleDeleteWorkout(id)}
             onEdit={(w) => setEditingWorkout(w)}
             onAdd={() => setShowAddWorkout(true)}
           />
-        </div>
-      </section>
+      </section>}
 
-      <section id="nutrition" className="scroll-mt-24 grid gap-6 lg:grid-cols-2">
+      {view !== 'workouts' && <section id="nutrition" className="scroll-mt-24 grid gap-5">
+        {view === 'nutrition' && <AddMealModal
+          inline open onClose={() => {}}
+          products={products} defaultDateIso={defaultDateIso}
+          onCreated={async () => { await Promise.all([refreshMeals(), refreshProducts()]); }}
+        />}
         <MealDiary
           meals={meals}
           onDelete={(id) => void handleDeleteMeal(id)}
           onAdd={() => setShowAddMeal(true)}
           onEdit={setEditingMeal}
         />
-        <ProductCatalog products={products} onProductCreated={refreshProducts} />
-      </section>
+        {view === 'nutrition' && <ProductCatalog products={products} onProductCreated={refreshProducts} />}
+      </section>}
 
-      <ExternalConnectionsCard
-        connections={connections}
-        onRefreshConnections={refreshConnections}
-        onFitatuMealSynced={async () => {
-          await Promise.all([refreshMeals(), refreshProducts(), refreshConnections()]);
-        }}
-        defaultDateIso={defaultDateIso}
-      />
+      </div>
 
       <AddWorkoutModal
         key={editingWorkout?.id ?? (showAddWorkout ? 'new' : 'closed')}
