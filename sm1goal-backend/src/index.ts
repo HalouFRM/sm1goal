@@ -13,8 +13,8 @@ import { errorHandler } from './middleware/errorHandler';
 dotenv.config();
 const app = express();
 const allowedOrigins = (
-  process.env.CORS_ORIGINS ||
-  'http://localhost:5173,http://localhost:4173,http://localhost:5174'
+  process.env.CORS_ORIGINS || process.env.CORS_ORIGIN ||
+  'https://sm1goal.onrender.com,http://localhost:5173,http://localhost:4173,http://localhost:5174'
 )
   .split(',')
   .map((origin) => origin.trim())

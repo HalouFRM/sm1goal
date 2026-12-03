@@ -1,7 +1,10 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api').replace(
-  /\/+$/,
-  ''
-);
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+const localApi = configuredApiBase && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(configuredApiBase);
+const API_BASE = (
+  import.meta.env.PROD
+    ? (!localApi && configuredApiBase) || 'https://sm1goal-back.onrender.com/api'
+    : configuredApiBase || 'http://localhost:3001/api'
+).replace(/\/+$/, '');
 
 export function getToken(): string | null {
   return localStorage.getItem('sm1goal_token');
