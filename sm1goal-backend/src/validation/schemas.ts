@@ -44,6 +44,7 @@ export const routePointsSchema = z.array(routePointSchema).max(5000);
 export const createWorkoutSchema = z.object({
   title: z.string().trim().min(1, 'Podaj nazwę treningu').max(150),
   type: z.enum(['STRENGTH', 'RUNNING', 'CARDIO']),
+  intensity: z.enum(['LIGHT', 'MODERATE', 'HIGH']).optional(),
   duration_minutes: z.number().int().positive('Czas musi być dodatni').max(MAX_WORKOUT_MINUTES),
   calories_burned: z.number().int().min(0).max(MAX_WORKOUT_KCAL).nullable().optional(),
   calorie_mode: z.enum(['AUTO', 'MANUAL']).optional(),

@@ -1,5 +1,6 @@
 import { pl } from './i18n/pl';
 export type FitnessGoal = 'LOSE_WEIGHT' | 'MAINTAIN' | 'GAIN_MUSCLE';
+export type WorkoutIntensity = 'LIGHT' | 'MODERATE' | 'HIGH';
 export type WorkoutType = 'STRENGTH' | 'RUNNING' | 'CARDIO';
 export type ExternalProvider = 'HEVY' | 'FITATU' | 'STRAVA';
 export type MealType = 'Завтрак' | 'Обед' | 'Ужин' | 'Перекус';
@@ -37,6 +38,8 @@ export interface Workout {
   user_id: string;
   title: string;
   type: WorkoutType;
+  intensity?: WorkoutIntensity;
+  calorie_mode?: 'AUTO' | 'MANUAL';
   duration_minutes: number;
   calories_burned: number | null;
   distance_km: string | number | null;

@@ -37,3 +37,13 @@ test('GPS ignores tiny stationary drift and rejects jumps and excessive duration
   assert.throws(() => calculateRouteMetrics([start, { ...start, longitude: 1, timestamp: 2000 }]));
   assert.throws(() => calculateRouteMetrics([start, { ...start, timestamp: 1000 + 86401000 }]));
 });
+
+test('strength intensity changes MET while cardio and running ignore it', () => {
+  const base = { type: 'STRENGTH' as const, minutes: 45, weightKg: 80 };
+  assert.equal(estimateWorkoutEnergy({ ...base, intensity: 'LIGHT' }), 189);
+  assert.equal(estimateWorkoutEnergy({ ...base, intensity: 'MODERATE' }), 221);
+  assert.equal(estimateWorkoutEnergy({ ...base, intensity: 'HIGH' }), 378);
+  assert.equal(estimateWorkoutEnergy(base), 221);
+  assert.equal(estimateWorkoutEnergy({ ...base, type: 'CARDIO', intensity: 'LIGHT' }), estimateWorkoutEnergy({ ...base, type: 'CARDIO', intensity: 'HIGH' }));
+  assert.throws(() => createWorkoutSchema.parse({ title: 'Trening', type: 'STRENGTH', duration_minutes: 45, intensity: 'INVALID' }));
+});

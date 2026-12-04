@@ -101,11 +101,24 @@ model exercise_catalog {
   @@index([name])
 }
 
+enum WorkoutCalorieMode {
+  AUTO
+  MANUAL
+}
+
+enum WorkoutIntensity {
+  LIGHT
+  MODERATE
+  HIGH
+}
+
 model workouts {
   id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id           String              @db.Uuid
   title             String              @db.VarChar(150)
   type              workout_type
+  calorie_mode      WorkoutCalorieMode  @default(MANUAL)
+  intensity         WorkoutIntensity    @default(MODERATE)
   duration_minutes  Int
   calories_burned   Int?                @default(0)
   distance_km       Decimal?            @db.Decimal(6, 2)

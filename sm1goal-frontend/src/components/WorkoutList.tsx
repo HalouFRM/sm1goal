@@ -1,5 +1,5 @@
 import { RoutePreview } from './RoutePreview';
-import { pl } from '../i18n/pl';
+import { pl, intensityText } from '../i18n/pl';
 import { useState } from 'react';
 
 import { WORKOUT_TYPE_LABELS, formatDateTime, toNum, type Workout } from '../types';
@@ -63,6 +63,7 @@ export function WorkoutList({ workouts, onDelete, onEdit, onAdd }: WorkoutListPr
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-slate-400">
                         <span>{WORKOUT_TYPE_LABELS[w.type]}</span>
+                        {w.type === 'STRENGTH' && <span>{intensityText[w.intensity ?? 'MODERATE']}</span>}
                         <span className="inline-flex items-center gap-1">
 
                           {w.duration_minutes} {pl.minutes}

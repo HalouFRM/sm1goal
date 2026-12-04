@@ -4,11 +4,11 @@ import { useScrollLock } from '../lib/useScrollLock';
 import { ExerciseSearch } from './ExerciseSearch';
 import { RunRecorder } from './RunRecorder';
 import type { RoutePoint } from '../types';
-import { pl, energyText } from '../i18n/pl';
+import { pl, energyText, intensityText } from '../i18n/pl';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { apiFetch } from '../api/client';
-import { toNum, type Workout, type WorkoutType } from '../types';
+import { toNum, type Workout, type WorkoutType, type WorkoutIntensity } from '../types';
 import { useToast } from './toastState';
 
 interface AddWorkoutModalProps {
@@ -40,8 +40,9 @@ export function AddWorkoutModal({
   editingWorkout,
 }: AddWorkoutModalProps) {
   const { user } = useAuth();
-  const estimateWorkoutKcal = (workoutType: WorkoutType, minutes: string, km: string, _exercises: ExerciseDraft[]) =>
-    estimateWorkoutEnergy({ type: workoutType, minutes: Number(minutes), distanceKm: km.trim() ? Number(km) : null, weightKg: user?.weight_kg == null ? null : Number(user.weight_kg) });
+  const [intensity, setIntensity] = useState<WorkoutIntensity>(editingWorkout?.intensity ?? 'MODERATE');
+  const estimateWorkoutKcal = (workoutType: WorkoutType, minutes: string, km: string, _exercises: ExerciseDraft[], nextIntensity = intensity) =>
+    estimateWorkoutEnergy({ type: workoutType, intensity: nextIntensity, minutes: Number(minutes), distanceKm: km.trim() ? Number(km) : null, weightKg: user?.weight_kg == null ? null : Number(user.weight_kg) });
   const { showToast } = useToast();
   useScrollLock(open);
   const isEditing = Boolean(editingWorkout);
@@ -54,7 +55,7 @@ export function AddWorkoutModal({
   const [calories, setCalories] = useState(
     editingWorkout?.calories_burned != null ? String(editingWorkout.calories_burned) : String(estimateWorkoutKcal(editingWorkout?.type ?? 'STRENGTH', editingWorkout ? String(editingWorkout.duration_minutes) : '45', editingWorkout?.distance_km == null ? '' : String(editingWorkout.distance_km), []))
   );
-  const [manualCalories, setManualCalories] = useState(Boolean(editingWorkout?.calories_burned != null));
+  const [manualCalories, setManualCalories] = useState(editingWorkout?.calorie_mode === 'AUTO' ? false : Boolean(editingWorkout?.calories_burned != null));
   const [distance, setDistance] = useState(
     editingWorkout?.distance_km != null && toNum(editingWorkout.distance_km) > 0
       ? String(toNum(editingWorkout.distance_km))
@@ -145,6 +146,7 @@ export function AddWorkoutModal({
       const body = {
         title: title.trim(),
         type,
+        intensity: type === 'STRENGTH' ? intensity : 'MODERATE',
         duration_minutes: Number(duration) || 30,
         calories_burned: manualCalories && calories.trim() ? Number(calories) : null,
         calorie_mode: manualCalories && calories.trim() ? 'MANUAL' : 'AUTO',
@@ -284,6 +286,19 @@ export function AddWorkoutModal({
               />
             </div>
           </div>
+
+          {type === 'STRENGTH' && <div>
+            <label htmlFor="workout-intensity" className="mb-1 block text-xs text-slate-400">{intensityText.label}</label>
+            <select id="workout-intensity" value={intensity} onChange={event => {
+              const next = event.target.value as WorkoutIntensity;
+              setIntensity(next);
+              if (!manualCalories) setCalories(String(estimateWorkoutKcal(type, duration, distance, exercises, next)));
+            }} className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm">
+              {(['LIGHT', 'MODERATE', 'HIGH'] as const).map(value => <option key={value} value={value}>{intensityText[value]}</option>)}
+            </select>
+            <p className="mt-2 text-xs text-slate-400">{intensityText.hint}</p>
+            <p className="mt-1 text-xs text-slate-400">{intensityText.descriptions[intensity]}</p>
+          </div>}
 
           <p className="text-xs text-slate-400">{manualCalories ? energyText.manual : energyText.estimate} {user?.weight_kg == null && !manualCalories ? energyText.defaultWeight : ''}</p>
 

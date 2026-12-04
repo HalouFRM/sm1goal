@@ -1,4 +1,4 @@
-import { estimateWorkoutEnergy, MAX_WORKOUT_KCAL } from '../lib/workoutEnergy';
+import { estimateWorkoutEnergy, MAX_WORKOUT_KCAL, type WorkoutIntensity } from '../lib/workoutEnergy';
 import { pagination } from '../lib/pagination';
 import { calculateRouteMetrics } from '../lib/routeMetrics';
 import { routePointsSchema } from '../validation/schemas';
@@ -11,9 +11,9 @@ import { createWorkoutSchema, syncWorkoutSchema, updateWorkoutSchema } from '../
 import { parseDayRange } from '../lib/dateRange';
 import { HevyAdapter, StravaAdapter } from '../patterns';
 
-async function estimatedCalories(userId: string, type: 'STRENGTH' | 'RUNNING' | 'CARDIO', minutes: number, distanceKm?: number | null) {
+async function estimatedCalories(userId: string, type: 'STRENGTH' | 'RUNNING' | 'CARDIO', minutes: number, distanceKm?: number | null, intensity: WorkoutIntensity = 'MODERATE') {
   const user = await prisma.users.findUniqueOrThrow({ where: { id: userId }, select: { weight_kg: true } });
-  const calories = estimateWorkoutEnergy({ type, minutes, distanceKm, weightKg: user.weight_kg == null ? null : Number(user.weight_kg) });
+  const calories = estimateWorkoutEnergy({ type, minutes, distanceKm, intensity, weightKg: user.weight_kg == null ? null : Number(user.weight_kg) });
   if (calories > MAX_WORKOUT_KCAL) throw new HttpError(400, 'Sprawdź czas, dystans i masę ciała: oszacowanie energii przekracza dozwolony zakres.');
   return calories;
 }
@@ -61,8 +61,9 @@ router.post('/', async (req, res, next) => {
       workoutFields.duration_minutes = Math.max(1, Math.round(metrics.duration_seconds / 60));
     }
 
+    workoutFields.intensity = data.type === 'STRENGTH' ? data.intensity ?? 'MODERATE' : 'MODERATE';
     workoutFields.calories_burned = requiresEstimate(data)
-      ? await estimatedCalories(req.userId!, data.type, workoutFields.duration_minutes, workoutFields.distance_km)
+      ? await estimatedCalories(req.userId!, data.type, workoutFields.duration_minutes, workoutFields.distance_km, workoutFields.intensity)
       : data.calories_burned!;
 
     const workout = await prisma.workouts.create({
@@ -70,6 +71,7 @@ router.post('/', async (req, res, next) => {
         user_id: req.userId!,
         ...workoutFields,
         calories_burned: workoutFields.calories_burned ?? undefined,
+        calorie_mode: requiresEstimate(data) ? 'AUTO' : 'MANUAL',
         workout_date: workout_date ? new Date(workout_date) : new Date(),
         ...(exercises && exercises.length > 0
           ? {
@@ -114,11 +116,18 @@ router.put('/:id', async (req, res, next) => {
     const exercises = nextType === 'STRENGTH' ? data.exercises : [];
     delete workoutFields.exercises;
 
-    const recalculate = data.calorie_mode !== undefined || data.calories_burned !== undefined || data.type !== undefined || data.duration_minutes !== undefined || data.distance_km !== undefined || data.route_points !== undefined;
-    if (recalculate) workoutFields.calories_burned = requiresEstimate(data)
-      ? await estimatedCalories(req.userId!, nextType, workoutFields.duration_minutes ?? existing.duration_minutes,
-        workoutFields.distance_km !== undefined ? workoutFields.distance_km : existing.distance_km == null ? null : Number(existing.distance_km))
-      : data.calories_burned!;
+    workoutFields.intensity = nextType === 'STRENGTH' ? data.intensity ?? existing.intensity : 'MODERATE';
+    const recalculate = data.intensity !== undefined || data.calorie_mode !== undefined || data.calories_burned !== undefined || data.type !== undefined || data.duration_minutes !== undefined || data.distance_km !== undefined || data.route_points !== undefined;
+    let calorieMode = existing.calorie_mode;
+    if (recalculate) {
+      if (data.calorie_mode === 'MANUAL' && data.calories_burned == null) throw new HttpError(400, 'Podaj ręcznie wydatek energetyczny lub wybierz tryb automatyczny.');
+      const auto = data.calorie_mode === 'AUTO' || (data.calorie_mode !== 'MANUAL' && (data.calories_burned === null || (data.calories_burned === undefined && existing.calorie_mode === 'AUTO')));
+      calorieMode = auto ? 'AUTO' : 'MANUAL';
+      workoutFields.calories_burned = auto
+        ? await estimatedCalories(req.userId!, nextType, workoutFields.duration_minutes ?? existing.duration_minutes,
+          workoutFields.distance_km !== undefined ? workoutFields.distance_km : existing.distance_km == null ? null : Number(existing.distance_km), workoutFields.intensity)
+        : data.calories_burned ?? existing.calories_burned;
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       if (exercises !== undefined) {
@@ -130,6 +139,7 @@ router.put('/:id', async (req, res, next) => {
         data: {
           ...workoutFields,
           calories_burned: workoutFields.calories_burned ?? undefined,
+          calorie_mode: calorieMode,
           ...(workout_date ? { workout_date: new Date(workout_date) } : {}),
           ...(exercises && exercises.length > 0
             ? {
