@@ -1,11 +1,11 @@
-import { pl } from '../i18n/pl';
+import { pl, energyText } from '../i18n/pl';
 
 
 interface CalorieBalanceProps { consumed: number; burned: number; target: number; }
 
 export function CalorieBalance({ consumed, burned, target }: CalorieBalanceProps) {
-  const remaining = target - consumed + burned;
-  const progress = Math.min(100, Math.max(0, consumed / Math.max(1, target + burned) * 100));
+  const remaining = target - consumed;
+  const progress = Math.min(100, Math.max(0, consumed / Math.max(1, target) * 100));
   return (
     <section className="calorie-card rounded-xl border border-slate-800 bg-slate-900 p-6">
       <div className="flex items-center justify-between"><h2 className="text-sm font-medium text-slate-400">{pl.bilansEnergii}</h2></div>
@@ -17,7 +17,8 @@ export function CalorieBalance({ consumed, burned, target }: CalorieBalanceProps
         </svg>
         <div className="gauge-value"><strong>{Math.abs(remaining).toLocaleString('pl-PL')}</strong><span>{pl.kcal} · {remaining >= 0 ? pl.pozostaloNaDzis : pl.powyzejDziennegoCelu}</span></div>
       </div>
-      <dl className="mt-6 grid grid-cols-3 gap-3">{[{ label: pl.spozyto, value: consumed }, { label: pl.spalono, value: burned }, { label: pl.cel, value: target }].map(({ label, value }) => <div key={label}><dt className="text-xs text-slate-400">{label}</dt><dd className="mt-1 text-lg font-semibold">{value}</dd></div>)}</dl>
+      <dl className="mt-6 grid grid-cols-3 gap-3">{[{ label: pl.spozyto, value: consumed }, { label: energyText.training, value: burned }, { label: pl.cel, value: target }].map(({ label, value }) => <div key={label}><dt className="text-xs text-slate-400">{label}</dt><dd className="mt-1 text-lg font-semibold">{value}</dd></div>)}</dl>
+      <p className="mt-4 text-xs text-slate-400">{energyText.targetNote}</p>
     </section>
   );
 }

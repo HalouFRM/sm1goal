@@ -7,5 +7,7 @@ import { fileURLToPath, URL } from 'node:url'
 export default defineConfig({
   devtools: false,
   plugins: [react(), tailwindcss()],
+  // Share only the dependency-free estimator; do not expose backend files in dev.
+  server: { fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../sm1goal-backend/src/lib/workoutEnergy.ts', import.meta.url))] } },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 })

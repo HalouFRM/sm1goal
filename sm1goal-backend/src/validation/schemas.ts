@@ -1,3 +1,4 @@
+import { MAX_WORKOUT_MINUTES, MAX_WORKOUT_KCAL } from '../lib/workoutEnergy';
 import { z } from 'zod';
 
 z.config(z.locales.pl());
@@ -43,8 +44,9 @@ export const routePointsSchema = z.array(routePointSchema).max(5000);
 export const createWorkoutSchema = z.object({
   title: z.string().trim().min(1, 'Podaj nazwę treningu').max(150),
   type: z.enum(['STRENGTH', 'RUNNING', 'CARDIO']),
-  duration_minutes: z.number().int().positive('Czas musi być dodatni').max(100000),
-  calories_burned: z.number().int().min(0).max(2147483647).optional(),
+  duration_minutes: z.number().int().positive('Czas musi być dodatni').max(MAX_WORKOUT_MINUTES),
+  calories_burned: z.number().int().min(0).max(MAX_WORKOUT_KCAL).nullable().optional(),
+  calorie_mode: z.enum(['AUTO', 'MANUAL']).optional(),
   distance_km: z.number().min(0).max(9999.99).nullable().optional(),
   workout_date: z.iso.datetime({ offset: true }).optional(),
   exercises: z.array(exerciseInputSchema).max(200).optional(),
@@ -55,10 +57,10 @@ export const updateWorkoutSchema = createWorkoutSchema.partial();
 
 const stravaPayloadSchema = z.object({
   name: z.string().max(150).optional(), sport_type: z.string().max(50).optional(),
-  elapsed_time: z.number().positive().max(6000000).optional(), distance: z.number().min(0).max(9999990).optional(), kilojoules: z.number().min(0).max(1e8).optional(),
+  elapsed_time: z.number().positive().max(6000000).optional(), distance: z.number().min(0).max(9999990).optional(), kilojoules: z.number().min(0).max(1e8).optional(), calories: z.number().min(0).max(MAX_WORKOUT_KCAL).optional(),
 });
 const hevyPayloadSchema = z.object({
-  title: z.string().max(150).optional(), duration_sec: z.number().positive().max(6000000).optional(), estimated_kcal: z.number().min(0).max(2147483647).optional(),
+  title: z.string().max(150).optional(), duration_sec: z.number().positive().max(6000000).optional(), estimated_kcal: z.number().min(0).max(MAX_WORKOUT_KCAL).optional(),
   exercises: z.array(z.object({ exercise_name: z.string().max(150).optional(), title: z.string().max(150).optional(), sets: z.number().int().positive().max(10000).optional(), reps: z.number().int().positive().max(10000).optional(), weight_kg: z.number().min(0).max(9999.99).optional() })).max(200).optional(),
 });
 export const syncWorkoutSchema = z.discriminatedUnion('provider', [

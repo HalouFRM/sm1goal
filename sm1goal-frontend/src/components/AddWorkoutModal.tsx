@@ -1,8 +1,10 @@
+import { estimateWorkoutEnergy, MAX_WORKOUT_MINUTES, MAX_WORKOUT_KCAL } from '../../../sm1goal-backend/src/lib/workoutEnergy';
+import { useAuth } from '../context/authState';
 import { useScrollLock } from '../lib/useScrollLock';
 import { ExerciseSearch } from './ExerciseSearch';
 import { RunRecorder } from './RunRecorder';
 import type { RoutePoint } from '../types';
-import { pl } from '../i18n/pl';
+import { pl, energyText } from '../i18n/pl';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { apiFetch } from '../api/client';
@@ -30,31 +32,6 @@ interface ExerciseDraft {
   weight_kg: string;
 }
 
-function estimateWorkoutKcal(
-  workoutType: WorkoutType,
-  minutesVal: string,
-  distanceVal: string,
-  exercises: ExerciseDraft[]
-): number {
-  const mins = Math.max(1, Number(minutesVal) || 0);
-  if (workoutType === 'RUNNING') {
-    const km = Math.max(0, Number(distanceVal) || 0);
-    return Math.max(50, Math.round(mins * 10 + km * 12));
-  }
-  if (workoutType === 'CARDIO') {
-    return Math.max(50, Math.round(mins * 8));
-  }
-  const base = mins * 4;
-  const fromEx = exercises.reduce((sum, ex) => {
-    if (!ex.exercise_name.trim()) return sum;
-    const sets = Math.max(1, Number(ex.sets) || 0);
-    const reps = Math.max(1, Number(ex.reps) || 0);
-    const weight = Math.max(0, Number(ex.weight_kg) || 0);
-    return sum + sets * (5 + Math.min(10, (weight * reps) / 250 + reps * 0.15));
-  }, 0);
-  return Math.max(50, Math.round(base + fromEx));
-}
-
 export function AddWorkoutModal({
   open,
   onClose,
@@ -62,6 +39,9 @@ export function AddWorkoutModal({
   defaultDateIso,
   editingWorkout,
 }: AddWorkoutModalProps) {
+  const { user } = useAuth();
+  const estimateWorkoutKcal = (workoutType: WorkoutType, minutes: string, km: string, _exercises: ExerciseDraft[]) =>
+    estimateWorkoutEnergy({ type: workoutType, minutes: Number(minutes), distanceKm: km.trim() ? Number(km) : null, weightKg: user?.weight_kg == null ? null : Number(user.weight_kg) });
   const { showToast } = useToast();
   useScrollLock(open);
   const isEditing = Boolean(editingWorkout);
@@ -72,9 +52,9 @@ export function AddWorkoutModal({
     editingWorkout ? String(editingWorkout.duration_minutes) : '45'
   );
   const [calories, setCalories] = useState(
-    editingWorkout?.calories_burned != null ? String(editingWorkout.calories_burned) : '350'
+    editingWorkout?.calories_burned != null ? String(editingWorkout.calories_burned) : String(estimateWorkoutKcal(editingWorkout?.type ?? 'STRENGTH', editingWorkout ? String(editingWorkout.duration_minutes) : '45', editingWorkout?.distance_km == null ? '' : String(editingWorkout.distance_km), []))
   );
-  const [manualCalories, setManualCalories] = useState(false);
+  const [manualCalories, setManualCalories] = useState(Boolean(editingWorkout?.calories_burned != null));
   const [distance, setDistance] = useState(
     editingWorkout?.distance_km != null && toNum(editingWorkout.distance_km) > 0
       ? String(toNum(editingWorkout.distance_km))
@@ -166,7 +146,8 @@ export function AddWorkoutModal({
         title: title.trim(),
         type,
         duration_minutes: Number(duration) || 30,
-        calories_burned: calories ? Number(calories) : undefined,
+        calories_burned: manualCalories && calories.trim() ? Number(calories) : null,
+        calorie_mode: manualCalories && calories.trim() ? 'MANUAL' : 'AUTO',
         distance_km: type === 'RUNNING' && distance ? Number(distance) : null,
         ...(!isEditing && defaultDateIso ? { workout_date: defaultDateIso } : {}),
         route_points: type === 'RUNNING' ? routePoints : [],
@@ -261,6 +242,7 @@ export function AddWorkoutModal({
               <input
                 type="number"
                 min={1}
+                max={MAX_WORKOUT_MINUTES}
                 value={duration}
                 onChange={(e) => {
                   setDuration(e.target.value);
@@ -292,9 +274,10 @@ export function AddWorkoutModal({
               <input
                 type="number"
                 min={0}
+                max={MAX_WORKOUT_KCAL}
                 value={calories}
                 onChange={(e) => {
-                  setManualCalories(true);
+                  setManualCalories(e.target.value.trim() !== '');
                   setCalories(e.target.value);
                 }}
                 className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
@@ -302,11 +285,13 @@ export function AddWorkoutModal({
             </div>
           </div>
 
+          <p className="text-xs text-slate-400">{manualCalories ? energyText.manual : energyText.estimate} {user?.weight_kg == null && !manualCalories ? energyText.defaultWeight : ''}</p>
+
           {type === 'RUNNING' && <RunRecorder points={routePoints} onRecording={setRecording} onChange={(points, metrics) => {
             setRoutePoints(points);
             if (metrics) {
               const nextDuration = String(Math.max(1, Math.round(metrics.duration_seconds / 60)));
-              const nextDistance = String(metrics.distance_km);
+              const nextDistance = String(Math.round(metrics.distance_km * 100) / 100);
               setDistance(nextDistance); setDuration(nextDuration);
               recalcIfAuto(type, nextDuration, nextDistance, exercises);
             }

@@ -24,7 +24,7 @@ export function RunRecorder({ points, onChange, onRecording }: Props) {
     try {
       const result = await apiFetch<RouteMetrics>('/workouts/route-metrics', { method: 'POST', body: JSON.stringify({ points: route }) });
       setMetrics(result); current.current.onChange(route, result); setError('');
-    } catch { setError(pl.runMetricsError); }
+    } catch (error) { setError(error instanceof Error ? error.message : pl.runMetricsError); }
     finally { setCalculating(false); }
   };
   const stop = () => {

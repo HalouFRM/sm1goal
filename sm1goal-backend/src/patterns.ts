@@ -1,3 +1,4 @@
+import { estimateWorkoutEnergy, DEFAULT_WORKOUT_WEIGHT } from './lib/workoutEnergy';
 // ==========================================
 // ПАТТЕРН STRATEGY: расчёт нормы калорий (BMR + цель)
 // ==========================================
@@ -114,7 +115,7 @@ export interface UnifiedWorkoutData {
 }
 
 export interface WorkoutProviderAdapter {
-  adapt(rawExternalData: Record<string, unknown>): UnifiedWorkoutData;
+  adapt(rawExternalData: Record<string, unknown>, weightKg?: number): UnifiedWorkoutData;
 }
 
 // Адаптер для формата API Strava (время в секундах, дистанция в метрах)
@@ -125,10 +126,11 @@ export class StravaAdapter implements WorkoutProviderAdapter {
     elapsed_time?: number;
     distance?: number;
     kilojoules?: number;
-  }): UnifiedWorkoutData {
+    calories?: number;
+  }, weightKg = DEFAULT_WORKOUT_WEIGHT): UnifiedWorkoutData {
     const elapsedTime = Number(raw.elapsed_time) || 1800;
     const distance = Number(raw.distance) || 0;
-    const kilojoules = raw.kilojoules !== undefined ? Number(raw.kilojoules) : undefined;
+    const reportedCalories = raw.calories;
     const sport = typeof raw.sport_type === 'string' ? raw.sport_type.toUpperCase() : 'RUN';
     const workoutType: UnifiedWorkoutData['type'] =
       sport === 'RIDE' || sport === 'SWIM' || sport === 'CARDIO' || sport === 'WORKOUT'
@@ -136,13 +138,13 @@ export class StravaAdapter implements WorkoutProviderAdapter {
         : 'RUNNING';
 
     return {
-      title: raw.name || 'Strava Run',
+      title: raw.name || 'Trening Strava',
       type: workoutType,
       duration_minutes: Math.max(1, Math.round(elapsedTime / 60)),
-      calories_burned:
-        kilojoules !== undefined && Number.isFinite(kilojoules)
-          ? Math.round(kilojoules * 0.239)
-          : Math.round((elapsedTime / 60) * 10),
+      // Strava kilojoules are mechanical work, not metabolic energy.
+      calories_burned: reportedCalories != null && Number.isFinite(reportedCalories)
+        ? Math.round(reportedCalories)
+        : estimateWorkoutEnergy({ type: workoutType, minutes: Math.max(1, Math.round(elapsedTime / 60)), weightKg, distanceKm: raw.distance == null ? null : distance / 1000 }),
       distance_km: Number((distance / 1000).toFixed(2)),
       source: 'STRAVA',
     };
@@ -164,7 +166,7 @@ export class HevyAdapter implements WorkoutProviderAdapter {
     duration_sec?: number;
     estimated_kcal?: number;
     exercises?: RawHevyExercise[];
-  }): UnifiedWorkoutData {
+  }, weightKg = DEFAULT_WORKOUT_WEIGHT): UnifiedWorkoutData {
     const durationSec = Number(raw.duration_sec) || 3600;
     const estimatedKcal = Number(raw.estimated_kcal);
     const exercises: UnifiedExerciseData[] = Array.isArray(raw.exercises)
@@ -179,10 +181,10 @@ export class HevyAdapter implements WorkoutProviderAdapter {
       : [];
 
     return {
-      title: raw.title || 'Hevy Strength Session',
+      title: raw.title || 'Trening siłowy Hevy',
       type: 'STRENGTH',
       duration_minutes: Math.max(1, Math.round(durationSec / 60)),
-      calories_burned: Number.isFinite(estimatedKcal) && estimatedKcal > 0 ? Math.round(estimatedKcal) : 300,
+      calories_burned: raw.estimated_kcal != null && Number.isFinite(estimatedKcal) && estimatedKcal >= 0 ? Math.round(estimatedKcal) : estimateWorkoutEnergy({ type: 'STRENGTH', minutes: Math.max(1, Math.round(durationSec / 60)), weightKg }),
       source: 'HEVY',
       ...(exercises.length > 0 ? { exercises } : {}),
     };

@@ -400,3 +400,11 @@ export const streakText = {
   label: 'Seria', day: 'dzień', days: 'dni',
   hint: 'Liczba dni z rzędu z zapisanym treningiem lub posiłkiem',
 } as const;
+
+export const energyText = {
+  estimate: 'Szacunek całkowitej energii treningu według MET, czasu i masy ciała. Przyjęto ogólny, umiarkowany wysiłek; dla biegu z dystansem uwzględniono tempo. To nie jest pomiar.',
+  manual: 'Wartość zapisana lub wpisana ręcznie. Zmiana parametrów nie nadpisze jej; przycisk „Automatycznie” ponownie włącza szacowanie.',
+  defaultWeight: 'Brak masy w profilu: do oszacowania przyjęto 75 kg.',
+  training: 'Treningi',
+  targetNote: 'Cel uwzględnia aktywność. Kalorie treningów są informacyjne i nie zwiększają limitu jedzenia.',
+} as const;
