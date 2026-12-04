@@ -395,3 +395,8 @@ export const adminText = {
   activeNote: 'Aktywny oznacza konto niezablokowane; nie oznacza aktywności w ostatnich dniach.',
   logout: 'Wyloguj się', refresh: 'Odśwież dane', usersDescription: 'Konta, uprawnienia i dostęp do platformy.', productsDescription: 'Wspólny katalog wykorzystywany w dziennikach żywieniowych.',
 } as const;
+
+export const streakText = {
+  label: 'Seria', day: 'dzień', days: 'dni',
+  hint: 'Liczba dni z rzędu z zapisanym treningiem lub posiłkiem',
+} as const;

@@ -88,6 +88,9 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     throw new Error(typeof serverMessage === 'string' && !/[А-Яа-яЁё]/.test(serverMessage) ? serverMessage : message);
   }
 
-  if (mutating) invalidateReads();
+  if (mutating) {
+    invalidateReads();
+    if (/^\/(meals|workouts)(\/[^/?]+)?$/.test(path) && !path.endsWith('/route-metrics')) window.dispatchEvent(new Event('sm1goal:activity-changed'));
+  }
   return data as T;
 }

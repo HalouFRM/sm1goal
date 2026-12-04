@@ -16,7 +16,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const requestId = ++profileRequest.current;
     const token = getToken();
     try {
-      const profile = await apiFetch<UserProfile>('/users/me');
+      const profile = await apiFetch<UserProfile>(`/users/me?${new URLSearchParams({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
       if (requestId === profileRequest.current && token === getToken()) { setUser(profile); setProfileError(''); }
     } catch (err) {
       if (requestId === profileRequest.current && token === getToken()) {
@@ -43,6 +43,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, [refreshProfile]);
+
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (!signedIn) return;
+    let lastDay = new Date().toDateString();
+    let lastZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const refresh = () => { void refreshProfile().catch(() => {}); };
+    const checkDay = () => {
+      if (document.visibilityState === 'hidden') return;
+      const day = new Date().toDateString();
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (day !== lastDay || zone !== lastZone) { lastDay = day; lastZone = zone; refresh(); }
+    };
+    window.addEventListener('sm1goal:activity-changed', refresh);
+    document.addEventListener('visibilitychange', checkDay);
+    const timer = window.setInterval(checkDay, 30000);
+    return () => { window.clearInterval(timer); window.removeEventListener('sm1goal:activity-changed', refresh); document.removeEventListener('visibilitychange', checkDay); };
+  }, [signedIn, refreshProfile]);
 
   const login = useCallback(
     async (email: string, password: string) => {

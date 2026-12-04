@@ -212,6 +212,8 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
           </div>
         </form>
 
+        <button type="button" className="mt-4 w-full rounded-xl border border-slate-800 px-4 py-3 text-sm" onClick={logout}>{pl.wylogujSie}</button>
+
         <div className="mt-6 border-t border-slate-800 pt-4">
           <button
             type="button"

@@ -57,6 +57,7 @@ export interface Meal {
 }
 
 export interface UserProfile {
+  streakDays?: number;
   id: string;
   email: string;
   full_name: string;

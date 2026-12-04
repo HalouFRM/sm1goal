@@ -1,3 +1,4 @@
+import { getStreakDays, streakTimeZone } from '../lib/streak';
 import { Router } from 'express';
 import prisma from '../lib/prisma';
 import { authMiddleware } from '../middleware/auth';
@@ -26,6 +27,7 @@ function calculateTargetsFromUser(user: {
 
 router.get('/me', async (req, res, next) => {
   try {
+    const timeZone = streakTimeZone.parse(req.query.timeZone);
     const user = await prisma.users.findUnique({ where: { id: req.userId! } });
 
     if (!user) {
@@ -33,7 +35,8 @@ router.get('/me', async (req, res, next) => {
     }
 
     const { password_hash: _, ...userWithoutPassword } = user;
-    res.json(userWithoutPassword);
+    const streakDays = await getStreakDays(user.id, timeZone);
+    res.json({ ...userWithoutPassword, streakDays });
   } catch (err) {
     next(err);
   }
