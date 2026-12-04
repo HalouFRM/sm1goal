@@ -1,4 +1,4 @@
-import { pl } from '../i18n/pl';
+import { pl, adminText } from '../i18n/pl';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { LayoutDashboard, Dumbbell, Utensils, ChartNoAxesCombined, LogOut, Settings, Shield } from 'lucide-react';
@@ -14,7 +14,7 @@ const tabs = [
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const navigation = user?.role === 'ADMIN' ? [...tabs, { to: '/admin', label: pl.admin, icon: Shield }] : tabs;
+  const navigation = user?.role === 'ADMIN' ? [...tabs, { to: '/admin', label: adminText.panel, icon: Shield }] : tabs;
   const [profileOpen, setProfileOpen] = useState(false);
   return (
     <div className="app-shell">

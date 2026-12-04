@@ -1,4 +1,4 @@
-import { pl } from '../i18n/pl';
+import { pl, adminText } from '../i18n/pl';
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
 const localApi = configuredApiBase && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(configuredApiBase);
 const API_BASE = (
@@ -82,7 +82,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       : res.status === 403 ? pl.nieMaszUprawnienDoTejOperacjiLubKontoZostaloZablokowane
       : res.status === 400 ? pl.sprawdzPoprawnoscWprowadzonychDanych
       : res.status === 404 ? pl.nieZnalezionoWpisu
-      : res.status === 409 ? pl.nieMoznaWykonacOperacjiDaneJuzIstniejaLubSaUzywaneWDzienniku
+      : res.status === 409 ? (path.startsWith('/admin/products/') ? adminText.productConflict : pl.nieMoznaWykonacOperacjiDaneJuzIstniejaLubSaUzywaneWDzienniku)
       : res.status === 503 ? pl.nieUdaloSiePobracDanychZZewnetrznejBazyMozeszWprowadzicDaneRecznie : pl.nieUdaloSieWykonacOperacjiSprobujPonownie;
     const serverMessage = (data as { error?: unknown }).error;
     throw new Error(typeof serverMessage === 'string' && !/[А-Яа-яЁё]/.test(serverMessage) ? serverMessage : message);

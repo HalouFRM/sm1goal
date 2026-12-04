@@ -10,3 +10,5 @@ export function requireRole(role: Role) {
     next();
   };
 }
+
+export const requireAdmin = requireRole('ADMIN');

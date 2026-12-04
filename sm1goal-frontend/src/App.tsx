@@ -8,6 +8,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { StatisticsPage } from './pages/StatisticsPage';
 import { DashboardPage } from './pages/DashboardPage';
 
+import { AdminLayout } from './components/AdminLayout';
 import { AdminPanel } from './pages/AdminPanel';
 
 export default function App() {
@@ -19,11 +20,16 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route element={<ProtectedRoute />}>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route index element={<AdminPanel view="overview" />} />
+                <Route path="users" element={<AdminPanel key="users" view="users" />} />
+                <Route path="products" element={<AdminPanel key="products" view="products" />} />
+                <Route path="tools" element={<AdminPanel key="tools" view="tools" />} />
+              </Route>
               <Route element={<Layout />}>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/nutrition" element={<DashboardPage key="nutrition" view="nutrition" />} />
                 <Route path="/workouts" element={<DashboardPage key="workouts" view="workouts" />} />
-                <Route path="/admin" element={<AdminPanel />} />
                 <Route path="/statistics" element={<StatisticsPage />} />
               </Route>
             </Route>

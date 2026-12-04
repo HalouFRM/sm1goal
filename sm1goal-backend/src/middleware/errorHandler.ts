@@ -51,7 +51,7 @@ export function errorHandler(
   }
 
   if (err instanceof JsonWebTokenError) {
-    res.status(401).json({ error: 'Nieprawidłowy token авторизации' });
+    res.status(401).json({ error: 'Nieprawidłowy token autoryzacji' });
     return;
   }
 

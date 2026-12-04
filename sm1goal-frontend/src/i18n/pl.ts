@@ -371,3 +371,27 @@ export const statisticsText = {
   noDailyAverage: 'Średnie dzienne są dostępne po wybraniu konkretnego zakresu dat.',
   sessionDuration: 'Czas / trening', sessionEnergy: 'Energia / trening', dailyProtein: 'Białko / dzień',
 } as const;
+
+export const adminText = {
+  title: 'SM1GOAL // ADMIN CONSOLE', panel: 'Panel admina', userView: 'Widok użytkownika',
+  overview: 'Przegląd systemu', users: 'Zarządzanie użytkownikami', products: 'Baza produktów', tools: 'Narzędzia i eksport',
+  subtitle: 'Zarządzanie platformą', overviewDescription: 'Globalne dane wszystkich użytkowników aplikacji.',
+  totalUsers: 'Użytkownicy', activeUsers: 'Aktywni', blockedUsers: 'Zablokowani', adminCount: 'Administratorzy',
+  totalWorkouts: 'Treningi w systemie', totalMeals: 'Wpisy żywieniowe', totalProducts: 'Produkty w bazie', server: 'Status serwera',
+  recent: 'Ostatnio zarejestrowani użytkownicy', user: 'Użytkownik', role: 'Rola', status: 'Status', actions: 'Akcje', joined: 'Data rejestracji',
+  active: 'Aktywny', blocked: 'Zablokowany', self: 'Twoje konto', all: 'Wszyscy',
+  searchUsers: 'Szukaj po imieniu lub adresie e-mail', searchProducts: 'Szukaj produktu po nazwie',
+  roleFilter: 'Filtr roli', statusFilter: 'Filtr statusu', block: 'Zablokuj', unblock: 'Odblokuj',
+  setAdmin: 'Nadaj ADMIN', setUser: 'Nadaj USER', loading: 'Ładowanie danych…', retry: 'Spróbuj ponownie',
+  empty: 'Brak wyników dla wybranych filtrów.', loadMore: 'Pokaż więcej', name: 'Nazwa', kcal: 'Kcal', protein: 'Białko', fat: 'Tłuszcze', carbs: 'Węglowodany',
+  per100: 'Wartości na 100 g', add: 'Dodaj produkt', edit: 'Edytuj', remove: 'Usuń', save: 'Zapisz zmiany', cancel: 'Anuluj',
+  editProduct: 'Edycja produktu', newProduct: 'Nowy produkt', editNote: 'Zmiana wartości odżywczych wpływa również na wpisy korzystające z tego produktu.',
+  confirmRemove: 'Usunąć produkt', productConflict: 'Nie można usunąć produktu: jest używany w dziennikach użytkowników lub ma powiązane dane.',
+  failed: 'Nie udało się wykonać operacji. Spróbuj ponownie.', saved: 'Produkt zapisany.', removed: 'Produkt usunięty.',
+  exportTitle: 'Eksport danych platformy', exportDescription: 'Pobierz kompletną listę użytkowników lub katalog produktów. Pliki CSV są generowane w przeglądarce.',
+  exportUsers: 'Pobierz użytkowników (.csv)', exportProducts: 'Pobierz produkty (.csv)', exporting: 'Przygotowywanie eksportu…', exportDone: 'Plik CSV został przygotowany.',
+  exportPrivacy: 'Eksport użytkowników zawiera dane osobowe: imiona i adresy e-mail. Przechowuj go w bezpiecznym miejscu.',
+  healthy: 'Działa prawidłowo', database: 'Połączenie PostgreSQL', response: 'Czas obsługi zapytania', responseNote: 'Czas mierzony na serwerze, bez opóźnienia sieci.',
+  activeNote: 'Aktywny oznacza konto niezablokowane; nie oznacza aktywności w ostatnich dniach.',
+  logout: 'Wyloguj się', refresh: 'Odśwież dane', usersDescription: 'Konta, uprawnienia i dostęp do platformy.', productsDescription: 'Wspólny katalog wykorzystywany w dziennikach żywieniowych.',
+} as const;

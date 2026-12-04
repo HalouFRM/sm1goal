@@ -12,7 +12,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/'} replace />;
   }
 
   const handleSubmit = async (e: FormEvent) => {
