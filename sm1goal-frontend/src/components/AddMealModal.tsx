@@ -1,3 +1,4 @@
+import { useScrollLock } from '../lib/useScrollLock';
 import { pl, mealLabels } from '../i18n/pl';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
@@ -19,6 +20,7 @@ const MEAL_TYPES = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
 
 export function AddMealModal({ open, onClose, onCreated, products, defaultDateIso, editingMeal, inline = false }: AddMealModalProps) {
   const { showToast } = useToast();
+  useScrollLock(open && !inline);
   const [search, setSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<FoodProduct | null>(editingMeal?.food_products ?? null);
   const [grams, setGrams] = useState(editingMeal ? String(editingMeal.grams) : '150');
@@ -119,11 +121,11 @@ export function AddMealModal({ open, onClose, onCreated, products, defaultDateIs
 
   return (
     <div
-      className={inline ? 'meal-search-panel' : 'fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm'}
+      className={inline ? 'meal-search-panel' : 'modal-backdrop fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm'}
       onClick={onClose}
     >
       <div
-        className={inline ? 'p-5 md:p-6' : 'relative z-50 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-2xl'}
+        className={inline ? 'p-5 md:p-6' : 'modal-panel relative z-50 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-2xl'}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -167,7 +169,7 @@ export function AddMealModal({ open, onClose, onCreated, products, defaultDateIs
                   key={p.id}
                   type="button"
                   onClick={() => setSelectedProduct(p)}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-sm transition ${
+                  className={`food-search-result flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-sm transition ${
                     selected
                       ? 'border-sky-500 bg-sky-500/15 text-white'
                       : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
@@ -223,7 +225,7 @@ export function AddMealModal({ open, onClose, onCreated, products, defaultDateIs
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="modal-actions flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}

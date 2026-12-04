@@ -78,7 +78,7 @@ export function WorkoutList({ workouts, onDelete, onEdit, onAdd }: WorkoutListPr
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
+                  <div className="workout-entry-actions flex flex-wrap items-center gap-2.5">
                     <p className="text-sm font-bold text-amber-400">
                       −{toNum(w.calories_burned)} {pl.kcal}
                     </p>

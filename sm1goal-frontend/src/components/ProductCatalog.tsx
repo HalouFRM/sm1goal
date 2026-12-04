@@ -115,7 +115,7 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
             className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
             required
           />
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <input
               type="number"
               min={0}
@@ -187,10 +187,10 @@ export function ProductCatalog({ products, onProductCreated }: ProductCatalogPro
           {filteredProducts.map((product) => (
             <div
               key={product.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3.5 py-2.5"
+              className="catalog-row flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3.5 py-2.5"
             >
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-white">{product.name}</p>
                   {product.external_source && (
                     <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">

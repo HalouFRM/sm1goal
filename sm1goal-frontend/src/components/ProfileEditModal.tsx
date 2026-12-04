@@ -1,3 +1,4 @@
+import { useScrollLock } from '../lib/useScrollLock';
 import { pl } from '../i18n/pl';
 import { useEffect, useState, type FormEvent } from 'react';
 
@@ -15,6 +16,7 @@ interface ProfileEditModalProps {
 export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps) {
   const { updateUser, logout } = useAuth();
   const { showToast } = useToast();
+  useScrollLock(open);
 
   const [fullName, setFullName] = useState(user.full_name);
   const [weightKg, setWeightKg] = useState(user.weight_kg ? String(toNum(user.weight_kg)) : '');
@@ -97,11 +99,11 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="modal-backdrop fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        className="modal-panel relative z-50 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -192,7 +194,7 @@ export function ProfileEditModal({ open, onClose, user }: ProfileEditModalProps)
             </select>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="modal-actions flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}

@@ -188,3 +188,46 @@ input[type="date"] { max-width:100%; }
 .stats-empty h3 { font-weight:600; margin-bottom:8px; }
 @media (max-width:1100px) { .stats-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .stats-charts { grid-template-columns:1fr; } .stats-averages { grid-template-columns:1fr; } }
 @media (max-width:479px) { .stats-kpi,.stats-panel { padding:18px; } .stats-kpi strong { font-size:28px; } .stats-kpis { gap:10px; } .stats-dates { gap:8px; width:100%; } .stats-dates label { flex:1 1 120px; min-width:0; } .stats-dates input { width:100%; } .stats-presets { width:100%; } .stats-presets button { flex:1; padding-inline:10px; } .stats-averages dl { grid-template-columns:1fr; } .stats-averages dl > div { display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid #dfe2da; padding-top:12px; } .stats-averages dd { margin:0; } }
+/* Dialogs own their surface and scrolling; page card styles must not leak in. */
+.modal-backdrop { height:100dvh; padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
+.app-main .modal-panel, .modal-panel { background:#f7f8f5; border:1px solid #fff; max-height:calc(100dvh - 32px); overscroll-behavior:contain; scrollbar-gutter:stable; min-width:0; }
+.modal-panel form, .modal-panel form > div, .modal-panel .grid > div { min-width:0; }
+.food-search-result { gap:12px; align-items:flex-start; }
+.food-search-result > :first-child { min-width:0; overflow-wrap:anywhere; }
+.food-search-result > :last-child { flex-shrink:0; white-space:nowrap; }
+.catalog-row > div { min-width:0; flex:1 1 180px; }
+.workout-entry-actions { max-width:100%; }
+@media (max-width:767px) {
+  .app-header { padding-top:max(18px,env(safe-area-inset-top)); }
+  .brand { min-width:0; flex-shrink:1; }
+  .brand > span:last-child { min-width:0; }
+  .account-actions { flex-shrink:0; gap:2px; }
+  .icon-button { min-width:40px; min-height:40px; }
+  input:not([type="checkbox"]), select, textarea { font-size:16px; }
+  .app-main [class*="max-h-80"], .app-main [class*="max-h-72"] { max-height:none; overflow:visible; padding-right:0; }
+  .app-main [class*="max-h-80"] > div { max-width:100%; }
+  .app-main [class*="max-h-80"] > div > .flex > div:first-child { flex:1 1 200px; }
+  .workout-entry-actions,.meal-entry-actions { width:100%; justify-content:flex-end; gap:8px; }
+  .workout-entry-actions > p,.meal-entry-actions > p { margin-right:auto; }
+  .workout-entry-actions button,.meal-entry-actions button { min-height:40px; padding:8px; }
+  .app-main .modal-panel, .modal-panel { padding:20px 16px; border-radius:20px; }
+  .modal-actions { display:grid; grid-template-columns:1fr 1.4fr; align-items:stretch; }
+  .modal-actions button { min-width:0; min-height:44px; padding:10px 12px; font-size:13px; }
+  .workout-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .workout-metrics > div:last-child { grid-column:1/-1; }
+  .workout-metrics > div:last-child > div { min-height:28px; gap:8px; }
+  .exercise-draft { grid-template-columns:repeat(3,minmax(0,1fr)); padding:12px 0; border-top:1px solid #dfe1dc; }
+  .exercise-draft > input { grid-column:span 1; width:100%; padding-inline:8px; }
+  .exercise-draft > input:first-child { grid-column:1/-1; }
+  .exercise-draft > button { grid-column:1/-1; justify-self:end; min-width:44px; min-height:40px; align-items:center; }
+  .food-search-result { flex-wrap:wrap; }
+  .food-search-result > :first-child { flex:1 1 160px; }
+  .food-search-result > :last-child { font-size:11px; }
+  .stats-donut { min-width:0; }
+  .stats-kpi strong { overflow-wrap:anywhere; }
+}
+@media (max-width:359px) {
+  .brand small { display:none; }
+  .macro-panel .flex.items-center.justify-between.text-xs { flex-wrap:wrap; gap:4px; }
+  .stats-kpis { grid-template-columns:1fr; }
+}

@@ -1,3 +1,4 @@
+import { useScrollLock } from '../lib/useScrollLock';
 import { ExerciseSearch } from './ExerciseSearch';
 import { RunRecorder } from './RunRecorder';
 import type { RoutePoint } from '../types';
@@ -62,6 +63,7 @@ export function AddWorkoutModal({
   editingWorkout,
 }: AddWorkoutModalProps) {
   const { showToast } = useToast();
+  useScrollLock(open);
   const isEditing = Boolean(editingWorkout);
 
   const [title, setTitle] = useState(editingWorkout?.title ?? '');
@@ -204,11 +206,11 @@ export function AddWorkoutModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="modal-backdrop fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       onClick={requestClose}
     >
       <div
-        className="relative z-50 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        className="modal-panel relative z-50 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -237,7 +239,7 @@ export function AddWorkoutModal({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="workout-metrics grid grid-cols-3 gap-3">
             <div>
               <label className="mb-1 block text-xs text-slate-400">{pl.rodzaj}</label>
               <select
@@ -352,7 +354,7 @@ export function AddWorkoutModal({
               </div>
 
               {exercises.map((ex, idx) => (
-                <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                <div key={idx} className="exercise-draft grid grid-cols-12 items-center gap-2">
                   <input
                     type="text"
                     list="strength-exercises"
@@ -401,7 +403,7 @@ export function AddWorkoutModal({
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="modal-actions flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={requestClose}
