@@ -235,7 +235,7 @@ export function DashboardPage({ view = 'overview' }: { view?: 'overview' | 'nutr
   return (
     <>
       <div><p className="eyebrow">{getLocalDateStr()}</p><h1 className="page-title">{view === 'nutrition' ? pl.nutrition : view === 'workouts' ? pl.workouts : pl.twojDzien}</h1></div>
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+      <section className="date-toolbar flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex items-center gap-2.5">
 
           <span className="text-sm font-medium text-slate-200">

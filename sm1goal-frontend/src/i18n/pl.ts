@@ -357,3 +357,17 @@ export const muscleLabels: Record<string, string> = {
   hamstrings: 'Tył uda', lats: 'Plecy', 'lower back': 'Dolna część pleców', 'middle back': 'Środkowa część pleców',
   neck: 'Szyja', quadriceps: 'Przód uda', shoulders: 'Barki', traps: 'Mięsień czworoboczny', triceps: 'Triceps',
 };
+
+export const statisticsText = {
+  eyebrow: 'TWÓJ POSTĘP W LICZBACH', intro: 'Odżywianie i aktywność w jednym przejrzystym podsumowaniu.',
+  period: 'Zakres statystyk', days: 'dni', calendarDays: 'dni kalendarzowych', allTimeNote: 'Łączne wartości ze wszystkich zapisów',
+  emptyTitle: 'Ten okres czeka na pierwszy wpis', emptyDescription: 'Dodaj posiłek lub trening albo wybierz inny zakres dat.',
+  consumed: 'Spożyta energia', trainingEnergy: 'Energia treningów', perDay: '/ dzień', periodTotal: 'Suma za wybrany okres',
+  loggedWorkouts: 'Na podstawie zapisanych treningów', sessions: 'sesji', total: 'łącznie', kilometers: 'km', distance: 'Dystans', recordedDistance: 'Suma zapisanych dystansów',
+  energyTitle: 'Energia w wybranym okresie', energyDescription: 'Porównanie spożycia i energii zapisanych treningów.',
+  energyCaution: 'Energia treningów nie obejmuje metabolizmu podstawowego ani pozostałej aktywności. Wykres nie przedstawia deficytu kalorycznego.',
+  macroTitle: 'Rozkład makroskładników', macroDescription: 'Udział w energii: białko i węglowodany 4 kcal/g, tłuszcze 9 kcal/g.',
+  averagesTitle: 'Średnie i intensywność', averagesDescription: 'Średnie dzienne obejmują wszystkie dni wybranego okresu, również dni bez wpisów.',
+  noDailyAverage: 'Średnie dzienne są dostępne po wybraniu konkretnego zakresu dat.',
+  sessionDuration: 'Czas / trening', sessionEnergy: 'Energia / trening', dailyProtein: 'Białko / dzień',
+} as const;

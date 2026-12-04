@@ -10,7 +10,7 @@ interface ProfileCardProps {
 
 export function ProfileCard({ user, onRecalculate, recalculating }: ProfileCardProps) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+    <div className="athlete-panel rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">

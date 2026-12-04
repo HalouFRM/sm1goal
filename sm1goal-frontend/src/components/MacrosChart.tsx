@@ -25,7 +25,7 @@ export function MacrosChart({
   ];
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
+    <div className="macro-panel rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
           {pl.makroskladniki}
@@ -41,7 +41,7 @@ export function MacrosChart({
               <div className="mb-1.5 flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-200">{macro.label}</span>
                 <span className="text-slate-400">
-                  <span className="font-semibold text-white">{macro.current} {pl.grams}</span> / {macro.target} {pl.g}{pct}%)
+                  <span className="font-semibold text-white">{macro.current} {pl.grams}</span> / {macro.target} {pl.g} ({pct}%)
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">

@@ -47,9 +47,9 @@ export function MealDiary({ meals, onDelete, onAdd, onEdit }: MealDiaryProps) {
             return (
               <div
                 key={meal.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5"
+                className="meal-entry flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5"
               >
-                <div>
+                <div className="meal-entry-info">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-md bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
                       {mealLabels[meal.meal_type] ?? meal.meal_type}
@@ -62,7 +62,7 @@ export function MealDiary({ meals, onDelete, onAdd, onEdit }: MealDiaryProps) {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="meal-entry-actions flex items-center gap-2">
                   <p className="shrink-0 text-sm font-bold text-sky-400">{kcal} {pl.kcal}</p>
                   <button
                     type="button"

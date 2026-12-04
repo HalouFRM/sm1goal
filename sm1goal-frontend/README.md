@@ -2,7 +2,7 @@
 
 Dziennik treningów i odżywiania z panelem administratora, katalogiem Fitatu i obsługą PWA. Interfejs jest dostępny w języku polskim.
 
-## Uruchomienie lokalne
+## Uruchomienie aplikacji
 
 Z katalogu głównego repozytorium:
 

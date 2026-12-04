@@ -19,15 +19,16 @@ export function Layout() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <NavLink to="/" className="brand">SM1GOAL</NavLink>
+        <NavLink to="/" className="brand"><span className="brand-symbol" aria-hidden="true">S</span><span>SM1GOAL<small>Trening · Odżywianie · Postępy</small></span></NavLink>
         <nav className="desktop-tabs" aria-label={pl.nawigacja}>
           {navigation.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end className={({ isActive }) => isActive ? 'nav-tab active' : 'nav-tab'}><Icon size={17} />{label}</NavLink>)}
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="account-actions"><span className="account-name">{user?.full_name}</span>
           <button type="button" onClick={() => setProfileOpen(true)} className="icon-button" aria-label={pl.profile}><Settings size={19} /></button>
           <button type="button" onClick={logout} className="icon-button" aria-label={pl.wylogujSie}><LogOut size={19} /></button>
         </div>
       </header>
+      <aside className="utility-dock" aria-label={pl.profile}><button type="button" className="icon-button" onClick={() => setProfileOpen(true)} aria-label={pl.profile}><Settings size={19} /></button><button type="button" className="icon-button" onClick={logout} aria-label={pl.wylogujSie}><LogOut size={19} /></button></aside>
       <main className="app-main"><Outlet /></main>
       <nav className="mobile-tabs" style={{ gridTemplateColumns: `repeat(${navigation.length}, 1fr)` }} aria-label={pl.nawigacja}>
         {navigation.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end className={({ isActive }) => isActive ? 'nav-tab active' : 'nav-tab'}><Icon size={20} /><span>{label}</span></NavLink>)}
